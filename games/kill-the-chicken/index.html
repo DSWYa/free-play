@@ -1,0 +1,1216 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kill the Chicken</title>
+<!-- DEMO BUILD. Single file. The "sim" script is pure game rules; the second script draws and listens. -->
+<link href="https://fonts.googleapis.com/css2?family=Jersey+10&display=swap" rel="stylesheet">
+<style>
+  :root { --bar:66px; --bg:#0b1114; --panel:#11181c; --line:#2c3c42; --ink:#f3ebd8; --dim:#93a3a3; --gold:#f0d050; --mint:#a4f0d0; --red:#b0263a; }
+  * { box-sizing:border-box; }
+  html,body { height:100%; margin:0; }
+  body { background:var(--bg); color:var(--ink); font:20px/1.15 "Jersey 10",ui-monospace,monospace; overflow:hidden; user-select:none; -webkit-user-select:none; }
+  button { font:inherit; }
+  button:focus-visible { outline:3px solid #fff; outline-offset:1px; }
+  [hidden] { display:none !important; }
+  #wrap { position:fixed; inset:0; overflow:hidden; touch-action:none; }
+  #game, #roof { position:absolute; left:0; top:0; image-rendering:pixelated; }
+  body:not(.playing) #roof { display:none; }
+  .playing #wrap { cursor:none; }
+  #saga { position:fixed; left:50%; bottom:18px; transform:translateX(-50%); width:max-content; max-width:min(64ch,92vw); padding:8px 16px; text-align:center; font-size:23px; background:#0b1114b3; pointer-events:none; transition:opacity .6s; }
+  #saga:empty, .playing #saga.old { opacity:0; }
+  body:not(.playing) #saga { bottom:auto; top:26px; }
+  #bar { position:fixed; inset:0 0 auto 0; height:var(--bar); display:flex; align-items:center; gap:16px; padding:0 10px; background:linear-gradient(#0b1114cc,#0b111459); pointer-events:none; text-shadow:2px 2px #0b1114,-1px -1px #0b1114,2px -1px #0b1114,-1px 2px #0b1114; }
+  #bar button, #strata { pointer-events:auto; }
+  #strata { cursor:default; }
+  body:not(.playing) :is(#bar,#side) { display:none; }
+  #mid { flex:1; min-width:0; display:flex; flex-direction:column; gap:3px; }
+  #tally { display:flex; justify-content:center; align-items:baseline; gap:10px; line-height:1; white-space:nowrap; }
+  #count { font-size:26px; font-weight:400; color:var(--gold); font-variant-numeric:tabular-nums; }
+  #countlabel { color:var(--ink); }
+  .over { position:absolute; inset:0; display:flex; align-items:flex-end; justify-content:center; gap:12px; padding-bottom:5%; pointer-events:none; }
+  .over > * { pointer-events:auto; }
+  .big { font-size:32px; padding:10px 22px; color:var(--panel); background:var(--gold); border:4px solid var(--panel); cursor:pointer; }
+  .big.alt { color:var(--ink); background:var(--panel); border-color:var(--line); }
+  #end { flex-direction:column; align-items:center; justify-content:space-between; padding:112px 0 14px; }
+  #end div { background:#11181cee; padding:12px 18px; max-width:52ch; text-align:center; }
+  #mastery { color:var(--dim); font-size:18px; }
+  #side { position:fixed; top:var(--bar); right:0; bottom:0; width:372px; max-width:100%; scrollbar-width:thin; background:var(--panel); border-left:4px solid var(--line); padding:12px; display:flex; flex-direction:column; gap:10px; overflow-y:auto; }
+  #side header { display:flex; justify-content:space-between; align-items:baseline; }
+  #side h2 { margin:0; font-size:28px; font-weight:400; line-height:1; }
+  #bird { display:flex; gap:10px; align-items:center; width:250px; min-width:0; }
+  #bird div { min-width:0; } #bird span, #bird b, #bird small { display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; line-height:1.05; }
+  #who { font-size:17px; }
+  #mini { flex:none; width:50px; height:50px; image-rendering:pixelated; border:3px solid var(--line); }
+  #mood { font-size:22px; font-weight:400; color:var(--mint); }
+  #breed { font-size:16px; color:var(--dim); }
+  #strata { display:flex; gap:4px; }
+  .seg { position:relative; flex:1; min-width:0; height:28px; display:flex; align-items:center; gap:7px; font-size:18px; white-space:nowrap; overflow:hidden; background:#050809; border:2px solid var(--line); }
+  .seg.now { flex:3; border-color:var(--mint); }
+  .seg i { position:absolute; inset:0 auto 0 0; background:#24524a; }
+  .seg u { position:absolute; left:0; bottom:0; height:4px; z-index:1; background:var(--gold); }
+  .seg.done i { background:#4a4320; }
+  .seg canvas { position:relative; flex:none; width:26px; height:26px; image-rendering:pixelated; }
+  .seg span { position:relative; overflow:hidden; text-overflow:ellipsis; }
+  .seg.own span, .seg.done span { color:var(--gold); }
+  #wealth { text-align:right; line-height:1; white-space:nowrap; }
+  #purse { font-size:36px; color:var(--gold); }
+  .hud { flex:none; position:relative; height:48px; box-shadow:0 4px #0b1114; text-shadow:none; padding:0 16px; font-size:25px; color:var(--ink); background:#1d292e; border:3px solid var(--line); cursor:pointer; }
+  .hud:active { transform:translateY(3px); box-shadow:0 1px #0b1114; }
+  #dock { position:fixed; left:50%; bottom:12px; transform:translateX(-50%); display:flex; gap:10px; pointer-events:none; }
+  .shop #dock { left:calc(50% - 186px); }
+  .pow { position:relative; width:62px; height:62px; padding:0; pointer-events:auto; touch-action:none; background:#1d292e; border:3px solid var(--gold); box-shadow:0 4px #0b1114; cursor:pointer; overflow:hidden; }
+  .pow canvas { width:44px; height:44px; image-rendering:pixelated; display:block; margin:auto; }
+  .pow i { position:absolute; inset:0 0 auto 0; background:#0b1114cc; }
+  .pow span { position:absolute; right:3px; bottom:0; font-size:17px; line-height:1; color:var(--ink); text-shadow:1px 1px #0b1114,-1px -1px #0b1114,1px -1px #0b1114,-1px 1px #0b1114; }
+  .pow.wait { border-color:var(--line); }
+  .pow:active { transform:translateY(3px); box-shadow:0 1px #0b1114; }
+  #buffs { position:fixed; left:10px; top:calc(var(--bar) + 8px); display:flex; flex-direction:column; gap:5px; pointer-events:none; }
+  .buff { position:relative; width:170px; padding:3px 8px; font-size:19px; background:#0b1114d9; border:2px solid var(--gold); overflow:hidden; }
+  .buff i { position:absolute; inset:0 auto 0 0; background:#6b5310; } .buff span { position:relative; }
+  body:not(.playing) :is(#dock,#buffs) { display:none; }
+  .armed #saga { bottom:92px; }
+  .hud[aria-expanded=true] { border-color:var(--ink); }
+  .hud.can { color:var(--panel); background:var(--gold); border-color:#fff3b0; }
+  #menu { position:fixed; z-index:3; top:calc(var(--bar) + 8px); right:12px; width:330px; max-width:calc(100% - 24px); padding:12px; display:flex; flex-direction:column; gap:8px; background:var(--panel); border:4px solid var(--line); }
+  #menu button { padding:7px 12px; text-align:left; font-size:21px; color:var(--ink); background:#1d292e; border:2px solid var(--line); cursor:pointer; }
+  #menu p { margin:4px 0 0; color:var(--dim); font-size:18px; }
+  #menu .row { display:flex; flex-wrap:wrap; gap:5px; } #menu .row button { font-size:18px; padding:4px 8px; }
+  @media (max-width:1150px) { #bird { width:auto; } #bird div { display:none; } #countlabel { display:none; } }
+  @media (max-height:480px) { .pow { width:50px; height:50px; } .pow canvas { width:34px; height:34px; } #dock { bottom:8px; } .over { padding-bottom:10px; } .big { font-size:26px; padding:6px 18px; } #saga { bottom:8px; font-size:20px; } .armed #saga { bottom:68px; } #saga { padding:4px 12px; } .playing.shop #saga { left:calc(50% - 186px); } }
+  @media (max-width:760px) { :root { --bar:96px; } #bar { flex-wrap:wrap; gap:4px 10px; padding:6px 8px; } #bird { display:none; } #mid { order:5; flex:1 0 100%; gap:2px; } #tally { display:none; } #wealth { flex:1; text-align:left; } .hud { height:42px; font-size:21px; } .seg:not(.now) span { display:none; } }
+  #tabs { display:flex; gap:3px; flex:none; }
+  #tabs button { flex:1 1 auto; padding:5px 0 4px; font-size:17px; color:var(--dim); background:#0b1114; border:3px solid var(--line); border-bottom-width:5px; cursor:pointer; }
+  #tabs button.can { color:var(--gold); border-bottom-color:var(--gold); }
+  #tabs button[aria-selected=true] { color:var(--panel); background:var(--ink); border-color:var(--ink); }
+  #tabs button.can[aria-selected=true] { border-bottom-color:var(--gold); }
+  #squire { flex:none; padding:4px 8px; font-size:18px; text-align:left; color:var(--dim); background:#0b1114; border:3px solid var(--line); cursor:pointer; }
+  #squire[aria-pressed=true] { color:var(--mint); border-color:#3d7a68; }
+  #tree { position:relative; height:290px; flex:none; }
+  #more { color:var(--dim); font-size:18px; min-height:21px; }
+  #tree svg { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
+  .node { position:absolute; width:100px; height:65px; padding:3px; font-size:18px; line-height:.95; color:var(--dim); background:#0b1114; border:3px solid var(--line); cursor:pointer; }
+  .node span { display:block; margin-top:4px; }
+  .node.can { color:#241a05; background:var(--gold); border-color:#fff3b0; }
+  .node.max { color:var(--mint); border-color:#3d7a68; cursor:default; }
+  .node.new { animation:pop .4s steps(5); }
+  @keyframes pop { from { transform:scale(.2);} to { transform:scale(1);} }
+  @media (prefers-reduced-motion:reduce) { .node.new { animation:none; } }
+  #nest { position:fixed; inset:0; z-index:5; background:var(--bg); overflow-y:auto; display:flex; padding:20px; }
+  #nestin { margin:auto; width:760px; max-width:100%; display:flex; flex-direction:column; gap:12px; }
+  #nest header { display:flex; justify-content:space-between; align-items:baseline; }
+  #nest h1,#nest h2,#nest p { margin:0; font-weight:400; }
+  #nest h1 { font-size:52px; line-height:1; color:var(--gold); }
+  #nest h2 { font-size:22px; color:var(--dim); }
+  #bones { font-size:32px; font-weight:400; color:var(--gold); }
+  #eggs { display:flex; gap:12px; margin-top:8px; flex-wrap:wrap; }
+  .egg { flex:1 1 300px; display:flex; gap:12px; align-items:center; text-align:left; padding:10px; font-size:19px; line-height:1.1; color:var(--dim); background:#0b1114; border:3px solid var(--line); cursor:pointer; }
+  .egg canvas { flex:none; width:78px; height:96px; image-rendering:pixelated; }
+  .egg b { display:block; font-size:26px; font-weight:400; color:var(--ink); }
+  .egg small { display:block; font-size:18px; margin-bottom:5px; }
+  .egg[aria-pressed=true] { border-color:var(--gold); color:var(--ink); }
+  .egg[aria-pressed=true] b { color:var(--gold); }
+  #wishes { position:relative; height:332px; flex:none; }
+  #wishes svg { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
+  #wishes .node { width:172px; height:68px; font-size:21px; }
+  #wishes .node span { font-size:18px; margin-top:6px; }
+  #wishes .node.shut { color:#6d7c7e; border-color:#1f2b30; }
+  #wishinfo { min-height:46px; border-top:3px solid var(--line); padding-top:8px; }
+  #album { display:flex; flex-wrap:wrap; gap:5px; }
+  #album canvas { width:53px; height:53px; image-rendering:pixelated; border:2px solid var(--line); background:#050809; }
+  #next { align-self:center; }
+  #info { min-height:88px; border-top:3px solid var(--line); padding-top:8px; }
+</style>
+</head>
+<body>
+<main id="wrap">
+  <canvas id="roof" aria-hidden="true"></canvas>
+  <canvas id="game" width="480" height="270"></canvas>
+  <div class="over" id="intro"><button class="big alt" id="resume" hidden>Resume the quest</button><button class="big" id="start">Kill the chicken</button><button class="big alt" id="nestgo" hidden>Wishes</button></div>
+  <div class="over" id="end" hidden></div>
+</main>
+<div id="saga"></div>
+<header id="bar">
+  <div id="bird"><canvas id="mini" width="80" height="80"></canvas><div><span id="who">The chicken is</span><b id="mood"></b><small id="breed"></small></div></div>
+  <div id="mid">
+    <div id="tally"><b id="count"></b><span id="countlabel">cells of chicken remain</span></div>
+    <div id="strata"></div>
+  </div>
+  <div id="wealth"><span id="purse">0</span> glory</div>
+  <button class="hud" id="shopgo" aria-expanded="false" aria-controls="side" title="Upgrades (U)">Upgrades</button>
+  <button class="hud" id="menugo" aria-expanded="false" aria-controls="menu" title="Menu (M)">Menu</button>
+</header>
+<div id="buffs" aria-live="polite"></div>
+<div id="dock" aria-label="Powers"></div>
+<aside id="side" aria-label="Upgrades" hidden>
+  <header><h2>Upgrades</h2><span id="mastery"></span></header>
+  <button id="squire" aria-pressed="true" hidden></button>
+  <div id="tabs" role="tablist" aria-label="Upgrades"></div>
+  <div id="tree"></div>
+  <div id="more"></div>
+  <div id="info" aria-live="polite"></div>
+</aside>
+<div id="menu" role="dialog" aria-label="Menu" hidden>
+  <button id="t-full">Full screen: off</button>
+  <button id="t-sound">Sound: on</button><button id="t-music">Music: on</button><button id="t-shake"></button>
+  <p>Your finger strikes wherever you point. Stay put to dig down, sweep to clear the top sheet. Q, W, E and R use your powers. U opens upgrades, number keys switch tabs, F is full screen.</p>
+  <p>Playtest</p>
+  <div class="row"><button id="t-give">Free glory</button><button id="t-skip">Finish layer</button><button id="t-kill">Finish chicken</button><button id="t-reset">Restart</button><button id="t-wipe">Forget everything</button></div>
+</div>
+
+<div id="nest" role="dialog" aria-modal="true" aria-label="Wishes" hidden>
+  <div id="nestin">
+    <header><h1>Wishes</h1><div><b id="bones"></b></div></header>
+    <div id="clutch" hidden><h2 id="clutchhead"></h2><div id="eggs"></div></div>
+    <p id="nesttext"></p>
+    <div id="wishes"><svg></svg></div>
+    <p id="wishinfo" aria-live="polite"></p>
+    <h2 id="flockhead"></h2>
+    <div id="album"></div>
+    <button class="big" id="next"></button>
+  </div>
+</div>
+<script id="sim">
+// ---- Game rules. No DOM in here. ----
+const Sim = (() => {
+  const W0 = 768, H0 = 432, TOTAL = 2e12, RICH = 1e12; let W = W0, H = H0; // the body is always laid out at W0 by H0, then stretched to the window's shape by reshape
+  // RICH: glory for one of the deepest cells. Every sheet pays a little more than the one above
+  // The body is a stack of full-screen sheets seen from above. sheets: how many, k: rows in a sheet, n: cells across a row,
+  // hp: toughness at the top of the layer, grow: how much tougher by its end. The first cell of a layer should break within a few seconds of holding (bot.js: arrive).
+  // flow: rows stream sideways at these speeds and wrap around. Row j moves alike in every sheet of the layer, so holes drift with the river.
+  const LAYERS = [
+    { name:'The Feathers', sheets:16, k:17, n:22, hp:2, grow:350, quirk:'none' },
+    { name:'The Skin',     sheets:36, k:17, n:26, hp:8200, grow:6, quirk:'goose' },
+    { name:'The Fat',      sheets:46, k:14,  n:19, hp:95000, grow:80, quirk:'burst' },
+    { name:'The Muscle',   sheets:38, k:22, n:12,  hp:2.6e6, grow:220, quirk:'snap' },
+    { name:'The Blood',    sheets:68, k:17, n:24, hp:4.5e7, grow:600, quirk:'spurt', flow:[56,36] },
+    { name:'The Bone',     sheets:76, k:17, n:16,  hp:4e9, grow:90, quirk:'crack' },
+    { name:'The Nerves',   sheets:96, k:14,  n:21, hp:8e10, grow:900, quirk:'zap' },
+    { name:'The Heart',    sheets:96, k:16,  n:22, hp:1.5e13, grow:250, quirk:'beat' },
+  ];
+  const TABS = { finger:'Finger', reach:'Reach', help:'Helpers', power:'Powers', sky:'Miracles', fame:'Glory' };
+  // w: price weight. layer: the deepest layer you must have touched to discover it.
+  const N = (tab,x,y,name,max,w,parent,layer,text) => ({ tab,x,y,name,max,w,parent,layer,text });
+  const NODES = {
+    dmg:   N('finger',1,0,'Mighty Poke',12,1,null,0,'Your blows land 40% harder, and you master every layer sooner. Mastered cells fall in one hit.'),
+    grip:  N('finger',0,0,'Restless Finger',3,.8,'dmg',0,'Your finger strikes 30% faster, all by itself.'),
+    crit:  N('finger',2,0,'Lucky Peck',4,.9,'dmg',0,'Another 8% of your strikes hit for five times the damage.'),
+    rate:  N('finger',0,1,'Fury',5,1.2,'grip',0,'Your finger strikes another 25% faster.'),
+    fresh: N('finger',1,1,'First Blood',3,.8,'dmg',1,'Untouched cells take 60% more from your first strike.'),
+    critx: N('finger',2,1,'Luckier Still',4,1,'crit',2,'Lucky strikes hit for three times more on top.'),
+    combo: N('finger',0,2,'Battle Rhythm',3,1,'rate',2,'Keep striking to build up another 12% damage. Pause and it fades.'),
+    glove: N('finger',1,2,'Haymaker',3,1.2,'fresh',3,'Every few strikes, a huge punch lands for eight times the damage.'),
+    exec:  N('finger',2,2,'Finishing Touch',3,1,'critx',3,'Your strikes finish off any cell with under 12% health left.'),
+    twin:  N('finger',0,3,'The Other Hand',3,1.4,'combo',4,'A second finger strikes the far side of the chicken.'),
+    final: N('finger',1,3,'The Big Finger',1,2,'glove',7,'Your finger attains its final form. Far wider, four times stronger.'),
+
+    rad:   N('reach',1,0,'Wide Wrath',6,1.1,null,0,'You strike a wider patch of chicken.'),
+    cleave:N('reach',0,0,'Round Cleaver',4,1,'rad',0,'Your strikes sweep out a bigger circle.'),
+    pierce:N('reach',2,0,'Long Nail',3,1.1,'rad',1,'Your strikes also reach one sheet deeper, through whatever is on top.'),
+    acid:  N('reach',2,1,'Stomach Acid',4,.9,'pierce',1,'Slain cells drip acid on the cells beneath them.'),
+    shock: N('reach',1,1,'Shockwave',4,1,'rad',2,'Another 9% of slain cells blast their neighbors.'),
+    quake: N('reach',0,1,'Row Quake',3,1.1,'cleave',2,'Finishing a row shakes the next one hard. Each rank shakes one more row.'),
+    shockr:N('reach',1,2,'Bigger Booms',3,1,'shock',3,'Shockwaves are wider and twice as strong.'),
+    spill: N('reach',2,2,'Overkill',3,1,'acid',3,'Wasted damage spills onto a neighbor.'),
+    bolt:  N('reach',0,2,'Chain Lightning',4,1.2,'quake',5,'Your strikes leap between distant cells.'),
+    fork2: N('reach',0,3,'Forked Lightning',3,1,'bolt',6,'Lightning leaps to three more cells.'),
+
+    virus: N('help',1,0,'Sworn Virus',8,1,null,1,'Three more loyal viruses join you. They eat the top sheet, row by row, whether you help or not.'),
+    zeal:  N('help',0,0,'Viral Zeal',4,.9,'virus',1,'Your viruses move and bite 30% faster.'),
+    chick: N('help',2,0,'Traitor Chick',5,1,'virus',2,'Two more chicks turn on their own kind. They peck at the highest sheet, nearest to you first.'),
+    teeth: N('help',0,1,'Viral Teeth',3,1,'zeal',2,'Viruses take wider bites and bite 70% harder.'),
+    worm:  N('help',1,1,'Royal Worm',3,1.2,'virus',3,'A noble worm eats along the first unfinished row of the top sheet.'),
+    beak:  N('help',2,1,'Sharper Beaks',3,.9,'chick',3,'Chicks peck wider and 70% harder.'),
+    split: N('help',0,2,'Mitosis',3,1,'teeth',4,'Cells your viruses kill can split off another virus for a while.'),
+    orbit: N('help',1,2,'Drumstick Orbit',5,1.2,'worm',4,'Enchanted drumsticks circle your hand. Nobody asks whose.'),
+    heavy: N('help',2,2,'Extra Crispy',3,1,'orbit',5,'Drumsticks hit 80% harder.'),
+    drum:  N('help',1,3,'War Drums',4,1.2,'orbit',5,'All helpers do 40% more damage.'),
+
+    king:  N('help',0,3,'Virus King',3,1.2,'split',5,'A huge crowned virus leaps onto the toughest cells of the highest sheet and flattens everything around it. Each rank crowns another.'),
+    frenzy:N('help',2,3,'Feeding Frenzy',3,1,'heavy',6,'Each power you use makes all helpers work 50% faster for 6 seconds.'),
+
+    boom:  N('power',1,0,'Kaboom',5,1.1,null,1,'Press Q or its button for a large explosion where you point. Each rank makes it wider and stronger.'),
+    roll:  N('power',0,0,'Egg Roll',4,1,'boom',2,'A gigantic egg rolls across the whole screen at your height and flattens what it meets.'),
+    swarm: N('power',2,0,'Call the Swarm',4,1,'boom',3,'A crowd of extra viruses pours in for 10 seconds.'),
+    cry:   N('power',1,1,'Battle Cry',3,1,'boom',4,'You and all your helpers work twice as fast for a while.'),
+    might: N('power',0,1,'Bigger Bangs',4,1,'roll',4,'Powers hit 40% harder.'),
+    cool:  N('power',2,1,'Quick Recovery',4,1,'swarm',3,'Powers are ready 12% sooner.'),
+    herald:N('power',1,2,'The Understudy',1,1.5,'cry',5,'A power you leave ready for 4 seconds goes off by itself, in a good spot.'),
+
+    egg:   N('sky',1,0,'Egg Meteor',4,1.1,null,2,'The heavens open. Eggs fall more often. Betrayal!'),
+    fork:  N('sky',0,0,'Falling Fork',4,1,'egg',2,'A great fork stabs down where you point, through two sheets at once.'),
+    ray:   N('sky',2,0,'Holy Ray',4,1.1,'egg',3,'A beam of judgement sweeps your entire row.'),
+    yolk:  N('sky',1,1,'Double Yolk',3,1.2,'egg',4,'One more egg falls each time.'),
+    tines: N('sky',0,1,'Longer Tines',3,.9,'fork',4,'The fork stabs one sheet deeper.'),
+    halo:  N('sky',2,1,'Wider Halo',3,1,'ray',4,'The Holy Ray covers more rows.'),
+    fire:  N('sky',0,2,'Hot Sauce',4,1,'tines',4,'Cells you strike keep burning for three seconds.'),
+    salt:  N('sky',2,2,'Salt Storm',4,1,'halo',5,'Grains of salt pelt cells all over the screen.'),
+    clock: N('sky',1,2,'Egg Timer',4,1.1,'yolk',5,'Miracles happen 18% more often.'),
+    favor: N('sky',1,3,'Divine Favor',4,1.2,'clock',6,'Miracles do 50% more damage.'),
+
+    praise:N('fame',1,0,'Bardic Praise',6,1,null,0,'Everything pays 20% more glory.'),
+    sweep: N('fame',0,0,'Clean Sweep',4,.8,'praise',0,'Finished rows pay a much bigger bonus.'),
+    gold:  N('fame',2,0,'Golden Cells',4,.9,'praise',1,'Now and then a cell turns golden. Break it for a random prize. Each rank brings the next one sooner.'),
+    fear:  N('fame',0,1,'Fearsome Name',3,1,'sweep',1,'The last cells of a row give up sooner.'),
+    deep:  N('fame',1,1,'Deep Pockets',3,.9,'praise',2,'Cells two or more sheets down pay 25% more.'),
+    purity:N('fame',2,1,'Purer Gold',3,.9,'gold',3,'Golden prizes last longer and pay more.'),
+    streak:N('fame',0,2,'Row Streak',3,1,'fear',3,'Rows finished in quick succession raise all glory.'),
+    soft:  N('fame',1,2,'Meat Mallet',5,1.2,'deep',3,'All chicken takes 20% more damage from everything.'),
+  };
+  // aim: the cell right under your finger takes this many times the damage of the others in reach.
+  // Tuning. all: damage from each purchase. grudge to know: strength of one rank of a wish. hard: each chicken is this much tougher than the one before, up to the 12th. boss: extra toughness of the Golden Chicken. full, poke, bend: see giving.
+  const T = { typ:1, all:1.0454, virus:50, chick:56, worm:70, ghost:70, orbit:14, king:350, boom:1.6, roll:1.6, kin:1.4, grudge:.2, famous:.15, haggle:.05, memory:4, friend:.2, bane:.05, know:.25, hard:1.07, boss:8, full:.93, poke:.013, bend:2.4, aim:8, nugget:4, tough:2 }, pc = v => Math.round(v*100)+'%';
+  // Wishes last forever. They are bought with the wishbones each finished chicken leaves behind. cost: wishbones per rank, always the same.
+  const Q = (x,y,name,max,cost,parent,text) => ({ x,y,name,max,cost,parent,text });
+  const WISHES = {
+    grudge:Q(1,0,'Old Grudge',5,1,null,`All damage is ${pc(T.grudge)} stronger.`),
+    famous:Q(0,0,'Famous Already',5,1,'grudge',`Everything pays ${pc(T.famous)} more glory.`),
+    memory:Q(2,0,'Muscle Memory',4,1,'grudge',`Begin each new chicken with ${T.memory} more upgrades already learned.`),
+    arm:   Q(3,0,'Long Arm',3,1,'memory','Your strikes reach wider, from the very first poke.'),
+    haggle:Q(0,1,'Haggling',3,2,'famous',`Every upgrade costs ${pc(T.haggle)} less glory.`),
+    ghost: Q(1,1,'The Haunting',3,2,'grudge','The ghost of a chicken you have slain walks the top sheet and pecks at it.'),
+    squire:Q(2,1,'Faithful Squire',1,2,'memory','A squire buys upgrades for you while you dig, cheapest first. You can still buy by hand, or switch the squire off at any time.'),
+    map:   Q(2,2,'Ancient Map',2,2,'squire','Discover the upgrades of each layer one layer sooner.'),
+    quit:  Q(3,1,'Dreadful Rumors',2,2,'arm','The last cells of every row give up sooner.'),
+    bones: Q(0,2,'Lucky Bones',2,3,'haggle','Every finished chicken leaves one more wishbone.'),
+    friend:Q(1,2,'Old Friends',3,2,'ghost','Two more viruses serve you from the first feather on, and all helpers do ' + pc(T.friend)+' more damage.'),
+    omen:  Q(2,3,'Egg of Destiny',3,3,'map','An enormous egg falls where you point, from the first feather on. Each rank brings it sooner.'),
+    know:  Q(3,2,'Know Thy Chicken',2,3,'quit','Goosebumps, bursts, strands, spurts, cracks, zaps and heartbeats are all '+pc(T.know)+' stronger.'),
+    bane:  Q(1,3,'Chickenbane',1,6,'friend','All damage grows by '+pc(T.bane)+' for every chicken you have ever slain.'),
+  };
+  const HAUL = 9, haul = up => HAUL+(up.bones||0);
+  // Every breed but the first plays by one rule of its own. Traits only ever help.
+  const TRAITS = {
+    leghorn: ['Honest Chicken','No tricks. Just chicken.'],
+    rhode:   ['Domino Rows','Finish a row and it topples onto the rows beside it, hitting them hard.'],
+    cemani:  ['Smoldering','Everything you strike keeps burning for 3 seconds. Keep sweeping.'],
+    sussex:  ['Goosebumps All Over','Glowing cells that pay extra turn up in every layer, and far more often. Chase them.'],
+    rock:    ['Soft Stripes','Every other row has a third less health. Go for the soft ones.'],
+    silkie:  ['Heavy Fluff','Cells you fell by hand land on the ones below and hurt them. Dig deep.'],
+    polish:  ['Static Hair','Every fourth strike leaps away as lightning.'],
+    buff:    ['Extra Plump','Now and then a fallen cell bursts, whatever it is made of.'],
+    jungle:  ['Wild Thing','The faster you sweep, the harder you hit, up to double.'],
+    bare:    ['Nothing to Hide','Hold still and your circle slowly grows, up to half as wide again.'],
+    lavender:['Echo','Every strike lands a second time, half a second later, at half strength.'],
+    easter:  ['Egg Layer','Every finished row lays an egg. A chick hatches and helps you for 20 seconds.'],
+    golden:  ['Pure Gold','No tricks. Only the toughest chicken there is.'],
+  };
+  const canWish = (f,k) => { const q = WISHES[k]; return (f.up[k]||0) < q.max && f.bones >= q.cost && (!q.parent || f.up[q.parent] > 0); };
+  function wish(f,k) { if (!canWish(f,k)) return false; f.bones -= WISHES[k].cost; f.up[k] = (f.up[k]||0)+1; return true; }
+  const allWished = f => Object.keys(WISHES).every(k => (f.up[k]||0) >= WISHES[k].max);
+
+  // Every rank of every upgrade has its own fixed price. Buying one never changes another.
+  // PRICES is a ladder: step n is about what a player digs up between purchases after n of them. It has one step per rank, so everything can be mastered in the Heart. Each rank sits on its own step,
+  // so buying things as they become affordable keeps them coming every few seconds. The top-up in step() keeps every wait under 30.
+  const PRICES = [24,37,37,39,42,45,48,62,87,110,140,200,320,430,560,680,870,1100,1300,1600,1900,2200,2400,2800,3200,3900,5200,5900,6000,6000,6000,6100,6100,6100,6200,6200,6200,6200,6200,6200,7100,8500,10000,12000,14000,17000,21000,27000,33000,41000,53000,68000,89000,120000,150000,210000,280000,360000,480000,630000,780000,960000,1100000,1100000,1100000,1100000,1100000,1100000,1200000,1200000,1200000,1200000,1200000,1300000,1400000,1500000,1600000,1600000,1600000,1700000,1700000,1800000,2000000,2200000,2500000,2900000,3800000,5800000,9100000,14000000,17000000,20000000,23000000,25000000,26000000,26000000,26000000,26000000,28000000,31000000,32000000,33000000,35000000,36000000,38000000,40000000,41000000,41000000,41000000,41000000,42000000,42000000,44000000,52000000,69000000,130000000,250000000,480000000,780000000,1000000000,1200000000,1300000000,1300000000,1300000000,1400000000,1500000000,1500000000,1600000000,1700000000,1900000000,2100000000,2400000000,3000000000,3600000000,4000000000,4200000000,4400000000,4700000000,5000000000,5800000000,7500000000,10000000000,15000000000,21000000000,28000000000,31000000000,33000000000,33000000000,33000000000,33000000000,33000000000,33000000000,33000000000,33000000000,33000000000,33000000000,33000000000,33000000000,37000000000,40000000000,41000000000,42000000000,44000000000,46000000000,50000000000,55000000000,59000000000,63000000000,69000000000,79000000000,98000000000,150000000000,250000000000,460000000000,790000000000,1200000000000,1600000000000,1900000000000,2200000000000,2400000000000,2500000000000,2500000000000,2500000000000,2500000000000,2500000000000,2500000000000,2600000000000,2800000000000,3000000000000,3400000000000,3500000000000,3500000000000,3500000000000,3600000000000,3800000000000,4300000000000,6100000000000,9900000000000,17000000000000,27000000000000,41000000000000,57000000000000,73000000000000,91000000000000,120000000000000,150000000000000,190000000000000,210000000000000,260000000000000,270000000000000,270000000000000,270000000000000,270000000000000,270000000000000,270000000000000,270000000000000,270000000000000,270000000000000,270000000000000,270000000000000,270000000000000];
+  const price = n => { const p = PRICES, m = p.length; return n < m ? p[n] : p[m-1]*Math.pow(p[m-1]/p[Math.max(0,m-11)],(n-m+1)/Math.min(10,m-1)); };
+
+  const FIXED = {}; // ranks with a price of their own, off the ladder
+  const RANKS = Object.values(NODES).reduce((a,n) => a+n.max,0);
+  const OPENS = [0,24,51,79,107,135,162,186], STEP = { dmg:7 }, STEPS = {}; // OPENS: purchases a player has usually made on reaching each layer
+  { const all = []; OPENS.forEach((from,l) => { const mine = Object.keys(NODES).filter(k => NODES[k].layer === l), room = (OPENS[l+1]||209)-from;
+      mine.forEach((k,i) => { const first = from+(l ? i/mine.length*room : [0,2,4,6,1,5,3,7][['dmg','grip','crit','rate','rad','cleave','praise','sweep'].indexOf(k)]); for (let q = 0; q < NODES[k].max; q++) if (!FIXED[k]?.[q]) all.push([first+q*(STEP[k]||(l ? 16 : 9))+q*q*.6,k]); }); });
+    all.sort((a,b) => a[0]-b[0]).forEach(([,k],i) => (STEPS[k] ||= []).push(i)); }
+
+  // ---- the body: every sheet and cell exists from the start, so nothing ever loads or changes scene
+  function body() {
+    const rows = [], sheets = []; let seed = 7; const rnd = () => (seed = (seed*16807)%2147483647)/2147483647;
+    LAYERS.forEach((L,l) => { L.from = rows.length; for (let i = 0; i < L.sheets; i++) { const S = { z:sheets.length, l, i, py:H/L.k, flow:!!L.flow, rows:[] }; sheets.push(S); for (let j = 0; j < L.k; j++) { const R = { r:rows.length, z:S.z, l, py:S.py, y:(j+.5)*S.py, cells:[], alive:0, done:false, off:0, flow:L.flow ? L.flow[j%2] : 0 }; rows.push(R); S.rows.push(R); } } L.to = rows.length; L.rows = L.to-L.from; });
+    for (const S of sheets) {
+      const L0 = LAYERS[S.l], up = S.i, dn = L0.sheets-1-S.i, a = rnd()*6, b = rnd()*6;
+      const patch = (x,y) => .5+(Math.sin(x/47+a)+Math.sin(y/38+b)+Math.sin((x+y)/61+a+b))/6+(rnd()-.5)*.25; // tissues meet in ragged patches
+      S.rows.forEach((R,j) => {
+        const n = L0.n, p = W/n, odd = (j+S.z)%2; R.p = p; R.odd = odd;
+        for (let c = 0; c < n+(S.flow ? 0 : odd); c++) {
+          const x0 = (c+(odd?0:.5))*p+(rnd()-.5)*p*.34, x = S.flow ? (x0+W)%W : Math.max(5,Math.min(W-5,x0)), y = R.y+(S.flow ? 0 : (rnd()-.5)*R.py*.34), q = patch(x,y);
+          const l = S.l && !up && q < .3 ? S.l-1 : S.l < 7 && !dn && q > (S.l ? .72 : .86) ? S.l+1 : S.l, L = LAYERS[l], f = l === S.l ? S.i/L.sheets : l < S.l ? 1 : 0, hp = L.hp*Math.pow(L.grow,f);
+          R.cells.push({ x, y, hx:x, r:R.r, z:S.z, c, l, hp, max:hp, val:Math.pow(RICH,S.z/(sheets.length-1)), v:Math.floor(rnd()*8), ph:rnd()*6.28, dead:false, open:!S.z, nb:[], down:[], over:null, under:null, ripe:0, cracked:false, hitT:-9, aimT:-9, oc:0, burn:0, n:1 });
+        }
+        R.alive = R.size = R.cells.length;
+      });
+    }
+    for (const S of sheets) { const A = sheets[S.z-1], B = sheets[S.z+1]; S.rows.forEach((R,j) => { const U = S.rows[j+1]; R.cells.forEach((c,i) => {
+      const o = R.cells[i+1]; if (o) { c.nb.push(o); o.nb.push(c); }
+      if (U && !S.flow) for (const d of U.cells) if (Math.abs(d.x-c.x) < R.p*.72) { c.nb.push(d); d.nb.push(c); }
+      if (A) { c.over = at(A,c.x,c.y); c.over.down.push(c); } if (B) c.under = at(B,c.x,c.y); }); }); }
+    // each tile stands for more and more real cells with depth, adding up to exactly TOTAL-1
+    let lo = 0, hi = .2; const sum = a => { let s = 0; for (const R of rows) s += Math.max(1,Math.round(Math.exp(a*R.r)))*R.size; return s; };
+    for (let i = 0; i < 60; i++) { const m = (lo+hi)/2; if (sum(m) < TOTAL-1) lo = m; else hi = m; }
+    let s = 0; for (const R of rows) for (const c of R.cells) s += c.n = Math.max(1,Math.round(Math.exp(lo*R.r)));
+    rows[rows.length-1].cells[0].n += TOTAL-1-s;
+    for (const S of sheets) S.alive = S.size = S.rows.reduce((a,R) => a+R.size,0); rows.sheets = sheets; return rows;
+  }
+  function at(S, x, y) { // which cell of a sheet covers this point (the painter uses the same rule)
+    let best = null, bd = 1e9; const j = Math.floor(y/S.py);
+    if (S.flow) { const R = S.rows[Math.max(0,Math.min(S.rows.length-1,j))], u = x-R.off, n = R.cells.length, q = Math.round(u/R.p-(R.odd?0:.5)); for (let c = q-1; c <= q+1; c++) { const o = R.cells[((c%n)+n)%n], d = Math.abs(u-o.hx-Math.round((u-o.hx)/W)*W); if (d < bd) { bd = d; best = o; } } return best; }
+    for (let i = Math.max(0,j-1), e = Math.min(S.rows.length-1,j+1); i <= e; i++) { const R = S.rows[i], q = Math.round(x/R.p-(R.odd?0:.5)), k = S.py/R.p;
+      for (let c = Math.max(0,q-1), z = Math.min(R.cells.length-1,q+1); c <= z; c++) { const o = R.cells[c], d = Math.hypot((x-o.x)*k,y-o.y); if (d < bd) { bd = d; best = o; } } }
+    return best;
+  }
+  // Rows of a flowing layer move with the clock. Where a flowing sheet meets a still one, what covers what is worked out again.
+  function stream(g, dt, all) {
+    const Z = g.rows.sheets, a = all ? 0 : topZ(g), b = all ? Z.length-1 : Math.min(Z.length-1,g.low+3); g.linkT = (g.linkT||0)-dt; const link = all || g.linkT <= 0; if (link) g.linkT = .1;
+    for (let z = a; z <= b; z++) { const S = Z[z], N = Z[z+1];
+      if (S.flow) for (const R of S.rows) { const off = Math.floor(R.flow*g.t)%W; if (off === R.off && !all) continue; R.off = off; for (const c of R.cells) c.x = (c.hx+off)%W; }
+      if (N && link && S.flow !== N.flow) { if (N.flow) for (const R of N.rows) { R.off = Math.floor(R.flow*g.t)%W; for (const c of R.cells) c.x = (c.hx+R.off)%W; }
+        for (const R of S.rows) for (const c of R.cells) { c.down = []; c.under = at(N,c.x,c.y); } for (const R of N.rows) for (const c of R.cells) { c.over = at(S,c.x,c.y); c.over.down.push(c); c.open = c.over.dead; } } }
+  }
+  const topZ = g => g.rows[Math.min(g.top,g.rows.length-1)].z;
+  function visibleAt(g, x, y) { for (let z = topZ(g); z < g.rows.sheets.length; z++) { const c = at(g.rows.sheets[z],x,y); if (!c.dead) return c; } return null; }
+  function near(g, x, y, r, fn) { for (const c of g.seen) if (!c.dead && Math.hypot(c.x-x,c.y-y) < r) fn(c); }
+
+  // Give the pit another shape. Cells keep their neighbors and what they cover, so nothing about the game changes.
+  function reshape(g, w, h) {
+    const a = w/W, b = h/H; W = w; H = h; if (a === 1 && b === 1) return;
+    for (const S of g.rows.sheets) S.py *= b;
+    for (const R of g.rows) { R.py *= b; R.y *= b; R.p *= a; R.xs = R.ys = null; for (const c of R.cells) { c.x *= a; c.hx *= a; c.y *= b; } }
+    for (const o of [...g.helpers,...g.ghosts,...g.worms,...g.echoes,...g.fuses,...g.rolls]) { if (o.x !== undefined) o.x *= a; if (o.y !== undefined) o.y *= b; if (o.trail) for (const t of o.trail) { t[0] *= a; t[1] *= b; } }
+    g.px *= a; g.py *= b; stream(g,0,true);
+  }
+  function create(save, rnd = Math.random, flock = {}) { const w = W, h = H; W = W0; H = H0; const g = build(save,rnd,flock); reshape(g,w,h); return g; }
+  function build(save, rnd, flock) { // flock: { up: wishes, slain }
+    const g = { rnd, w:Object.fromEntries(Object.keys(WISHES).map(k => [k,flock.up?.[k]||0])), slain:flock.slain||0, trait:flock.now?.breed||'leghorn', rush:0, still:0, px:0, py:0, echoes:[], ghosts:[], auto:flock.auto !== false, autoCd:1, felled:LAYERS.map(() => 0), kin:LAYERS.map(() => 0), omenCd:4, rolls:[], pcd:{}, ripeP:{}, buff:{ dmg:0, glory:0, party:0, cry:0, frenzy:0 }, inc:0, prizes:0, lastPrize:'', bite:LAYERS.map(() => 0), tally:{ finger:0, help:0, power:0, other:0 }, sum:{ finger:0, help:0, power:0, other:0 }, t:0, killed:0, glory:0, bought:0, deep:0, low:-1, top:0, seen:[], up:{}, helpers:[], worms:[], cd:0, eggCd:2, forkCd:3, rayCd:2, saltCd:4, goldCd:2, gooseCd:1, wormA:0, beat:0, orbitA:0, combo:0, idle:9, swings:0, streak:0, streakT:0, burning:[], fuses:[], events:[], phase:'play', dive:0, raw:0, paid:0, active:0, buyAt:0, };
+    for (const k in NODES) g.up[k] = 0;
+    g.rows = body(); { const m = Math.pow(T.hard,Math.min(12,g.slain))*(flock.now?.breed === 'golden' ? T.boss : 1); if (m !== 1) for (const R of g.rows) for (const c of R.cells) c.hp = c.max *= m; }
+    if (g.trait === 'rock') for (const S of g.rows.sheets) S.rows.forEach((R,j) => { if (j%2) for (const c of R.cells) c.hp = c.max *= .7; });
+    for (const R of g.rows) for (const c of R.cells) g.kin[c.l]++;
+    if (save) {
+      for (const k of ['t','glory','bought','deep','phase']) g[k] = save[k]; for (const k in NODES) g.up[k] = save.up[k]||0;
+      (save.dead.length === g.rows.length ? save.dead : refit(save.dead)).forEach((m,r) => { const R = g.rows[r]; R.cells.forEach((c,i) => { if (m>>i&1) bury(g,c); }); if (!R.alive) R.done = true; });
+      while (g.top < g.rows.length && g.rows[g.top].done) g.top++;
+      if (g.phase === 'last') g.killed = TOTAL-1;
+    }
+    if (!save) for (let i = 0; i < g.w.memory*T.memory; i++) { let b = null; for (const k in NODES) if (NODES[k].layer === 0 && visible(g,k) && g.up[k] < NODES[k].max && !FIXED[k]?.[g.up[k]] && (!b || STEPS[k][g.up[k]] < STEPS[b][g.up[b]])) b = k; g.up[b]++; g.bought++; }
+    stream(g,0,true); restat(g); crew(g); return g;
+  }
+  const ALL = 0x7fffffff; // every cell of a row, in a save
+  // Chickens begun when the body had fewer sheets: keep the share of each layer that was finished.
+function refit(dead) { const mid = dead.length === 3115, ks = mid ? [17,17,14,22,17,17,14,16] : [10,10,8,13,10,10,8,9], ns = mid ? [22,26,19,12,24,16,21,22] : [13,15,11,7,14,9,12,13]; let at = 0; const out = [], was = { 585:[2,4,6,5,10,9,12,14], 701:[6,9,6,7,10,9,12,14] }[dead.length] || [18,18,15,15,25,30,30,38];
+    LAYERS.forEach((L,l) => { const n = was[l]*ks[l], mine = dead.slice(at,at += n), full = m => { let q = 0; for (; m; m >>= 1) q += m&1; return q >= ns[l]*.6; }, done = Math.floor(mine.filter(full).length/n*L.rows); for (let i = 0; i < L.rows; i++) out.push(i < done ? ALL : 0); }); return out; }
+  // The ramp. giving goes from 0 at the first cell of a tissue to 1 at its mastery, slowly at first. It shrinks the number of strikes a cell takes:
+  // a cell that would take n strikes takes n^(1-giving). So 30 strikes become 20, 10, 4, 2 and at last 1, and your real damage always matters. Mighty Poke brings mastery sooner.
+  const ripeAt = g => T.full-T.poke*g.up.dmg; // the share of a tissue that must fall before you master it
+  const giving = (g,l) => { const p = g.felled[l]/g.kin[l]/ripeAt(g); return p >= 1 ? 1 : Math.pow(p,T.bend); };
+  const soft = (g,c,d,q = 1) => c.gold || d >= c.max || d <= 0 ? d : c.max*Math.pow(d/c.max,1-g.bite[c.l]*q); // damage d as this cell feels it. q: how much of the ramp counts
+  const mastered = (g,l) => g.felled[l] >= g.kin[l]*ripeAt(g);
+  const pack = g => ({ t:g.t, glory:g.glory, bought:g.bought, deep:g.deep, phase:g.phase, up:{...g.up}, dead:g.rows.map(R => R.cells.reduce((m,c,i) => m|(c.dead?1<<i:0),0)) });
+  function bury(g, c) { c.dead = true; g.killed += c.n; g.felled[c.l]++; g.rows[c.r].alive--; g.rows.sheets[c.z].alive--; for (const o of c.down) o.open = true; if (c.z > g.low) g.low = c.z; }
+  function crew(g) { // keep one body per helper rank
+    const have = k => g.helpers.filter(h => h.kind === k && !h.life).length;
+    for (const [k,n] of [['virus',g.up.virus*3+g.w.friend*2],['chick',g.up.chick*2],['king',g.up.king]]) while (have(k) < n) g.helpers.push({ kind:k, x:g.rnd()*W, y:-20, bite:0, target:null });
+    while (g.ghosts.length < g.w.ghost) { const i = g.ghosts.length; g.ghosts.push({ x:i%2 ? W+40 : -40, y:H*(i+1)/4, dir:i%2 ? -1 : 1, bite:0 }); }
+    while (g.worms.length < g.up.worm) g.worms.push({ x:-20-g.worms.length*150, dir:1, y:H/2, bite:0, trail:[] });
+  }
+  function restat(g) {
+    const u = g.up, w = g.w, all = Math.pow(T.all,g.bought)*(1+w.grudge*T.grudge)*(1+w.bane*T.bane*g.slain)*(1+u.soft*.2), help = (1+u.drum*.4)*(1+w.friend*T.friend), sky = 1+u.favor*.5;
+    g.s = { dmg:Math.pow(1.4,u.dmg)*(u.final?4:1)*all, all, rad:u.rad*13.5+u.final*51+w.arm*9, lore:1+w.know*T.know, wide:Math.sqrt(1+u.cleave*.55), rate:2.2*Math.pow(1.3,u.grip)*Math.pow(1.25,u.rate), crit:u.crit*.08, critx:5+u.critx*3,
+      base:Math.pow(1.4,u.dmg)*all, help, sky, tempo:Math.pow(.82,u.clock), glory:(1+u.praise*.2)*(1+w.famous*T.famous), quit:.13+u.fear*.08+w.quit*.06, vspd:120*Math.pow(1.3,u.zeal), vbite:.45/Math.pow(1.3,u.zeal) };
+  }
+  const stats = g => g.s;
+  const cost = (g,k) => { const own = FIXED[k]?.[Math.min(g.up[k],NODES[k].max-1)], n = own ? 0 : STEPS[k][Math.min(g.up[k],NODES[k].max-1)], c = (own || price(n)*(n < 4 ? 1 : T.typ))*(1-g.w.haggle*T.haggle); return c < 1000 ? Math.round(c) : Number(c.toPrecision(3)); };
+  const visible = (g,k) => { const n = NODES[k]; return (!n.parent || g.up[n.parent] > 0) && n.layer <= g.deep+g.w.map; };
+  const canBuy = (g,k) => visible(g,k) && g.up[k] < NODES[k].max && g.glory >= cost(g,k);
+  const cheapest = g => { let m = Infinity; for (const k in NODES) if (visible(g,k) && g.up[k] < NODES[k].max) m = Math.min(m,cost(g,k)); return m; };
+  function give(g,k) { g.up[k]++; g.bought++; g.buyAt = g.active; restat(g); crew(g); }
+  function buy(g,k) { if (g.phase !== 'play' || !canBuy(g,k)) return false; g.glory -= cost(g,k); give(g,k); return true; }
+
+  const fuse = (g,f) => { if (g.fuses.length < 900) g.fuses.push(f); };
+  function hurt(g, c, d, by) {
+    if (c.dead) return; const q = LAYERS[c.l].quirk;
+    if (q === 'crack') d *= c.cracked ? 2*g.s.lore : .8; if (q === 'beat' && g.beat < .4) d *= 3*g.s.lore; if (g.buff.dmg > 0) d *= 2;
+    c.hp -= d; c.hitT = g.t;
+    if (c.hp <= 0) return kill(g, c, by);
+    if (q === 'crack' && !c.cracked && c.hp < c.max*.7) { g.events.push({ type:'crack', x:c.x, y:c.y }); for (const S of [g.rows.sheets[c.z],g.rows.sheets[c.z+1]]) if (S) for (const R of S.rows) for (const o of R.cells) if (o.l === c.l && Math.hypot(o.x-c.x,o.y-c.y) < 56) o.cracked = true; c.cracked = true; }
+    g.events.push({ type:'hit', x:c.x, y:c.y, l:c.l });
+  }
+  function pay(g, v, raw) { if (g.buff.glory > 0) v *= 3; g.glory += v; g.paid += v; g.raw += raw; }
+  function gain(g, c) {
+    const u = g.up, v = Math.max(1,Math.round(c.val*g.s.glory*(c.gold ? 4 : c.ripe > g.t ? 4*g.s.lore : 1)*(c.z > topZ(g)+1 ? 1+u.deep*.25 : 1)*(1+u.streak*.06*Math.min(8,g.streak))));
+    const knew = mastered(g,c.l), firm = giving(g,c.l) < .5; bury(g,c); if (!knew && mastered(g,c.l)) g.events.push({ type:'master', l:c.l }); else if (firm && giving(g,c.l) >= .5) g.events.push({ type:'soften', l:c.l }); pay(g,v,c.val); g.events.push({ type:'pop', x:c.x, y:c.y, n:v, c, gold:c.ripe > g.t });
+    if (c.gold) prize(g,c);
+    if (c.l > g.deep) { g.deep = c.l; g.events.push({ type:'layer', l:c.l }); }
+  }
+  function kill(g, c, by) {
+    const w = by === 'finger' || by === 'chain' ? 'finger' : by === 'power' || by === 'help' ? by : by?.kind ? 'help' : 'other', src = w === 'finger' ? 'chain' : w; g.tally[w]++; g.sum[w]++; const left = -c.hp, s = g.s, u = g.up, q = LAYERS[c.l].quirk; gain(g,c); if (c.gold) c.max = c.plain; // gold bursts like any other cell
+    if (q === 'burst') fuse(g,{ by:src, x:c.x, y:c.y, t:.1, d:c.max*.09*s.lore, r:45, look:'fat' });
+    if (q === 'snap') for (const o of g.rows[c.r].cells) { const dx = Math.abs(o.x-c.x); if (!o.dead && o.l === c.l && dx < 132) fuse(g,{ by:src, t:.03+dx/900, d:c.max*.32*s.lore, one:o }); }
+    if (q === 'spurt') { let o = c; for (let i = 0; i < 3; i++) { o = o.under; if (!o) break; fuse(g,{ by:src, t:.05+i*.05, d:c.max*.18*s.lore, one:o }); } g.events.push({ type:'spurt', x:c.x, y:c.y }); }
+    if (q === 'zap') for (let i = 0; i < 2; i++) { const o = pick(g); if (o) { g.events.push({ type:'zap', x:c.x, y:c.y, x2:o.x, y2:o.y }); fuse(g,{ by:src, t:.12, d:Math.min(c.max,o.max)*.2*s.lore, one:o }); } }
+    if (g.trait === 'silkie' && by === 'finger' && c.under) fuse(g,{ by:src, t:.08, d:s.base*20, one:c.under });
+    if (g.trait === 'buff' && g.rnd() < .1) fuse(g,{ by:src, x:c.x, y:c.y, t:.1, d:c.max*.12*s.lore, r:60, look:'fat' });
+    if (g.rnd() < u.shock*.09) fuse(g,{ by:src, x:c.x, y:c.y, t:.05, d:s.base*3*(1+u.shockr), r:87+u.shockr*21 });
+    if (u.acid) for (const o of c.down.length ? c.down : c.under ? [c.under] : []) if (!o.dead) fuse(g,{ by:src, t:.12, d:s.base*.7*u.acid, one:o });
+    if (u.spill && left > 0) { const o = c.nb.find(o => !o.dead); if (o) fuse(g,{ by:src, t:.06, d:Math.min(left,s.base*60)*.25*u.spill, one:o }); }
+    if (by && by.kind === 'virus' && u.split && g.helpers.length < 70 && g.rnd() < u.split*.05) g.helpers.push({ kind:'virus', x:c.x, y:c.y, bite:0, target:null, life:9 });
+    rowCheck(g, g.rows[c.r]);
+  }
+  function rowCheck(g, R) { // when a row is nearly gone, its last cells give up
+    if (R.done || R.alive > R.size*g.s.quit) return; R.done = true;
+    for (const c of R.cells) if (!c.dead) gain(g,c);
+    let v = 0; for (const c of R.cells) v += c.val; const raw = v*.4; v = Math.max(1,Math.round(v*(.4+.25*g.up.sweep)*g.s.glory)); pay(g,v,raw);
+    g.streak = g.streakT > 0 ? g.streak+1 : 1; g.streakT = 6; g.events.push({ type:'row', y:R.y, n:v, r:R.r });
+    for (let i = 1; i <= g.up.quake; i++) { const D = g.rows[R.r+i]; if (D && !D.done) for (const c of D.cells) if (!c.dead) fuse(g,{ t:.1*i, d:g.s.base*10, one:c }); }
+    if (g.trait === 'rhode') for (const D of [g.rows[R.r-1],g.rows[R.r+1]]) if (D && D.z === R.z && !D.done) for (const c of D.cells) if (!c.dead) fuse(g,{ t:.12, d:g.s.base*60, one:c });
+    if (g.trait === 'easter' && g.helpers.length < 70) g.helpers.push({ kind:'chick', x:W*(.1+.8*g.rnd()), y:R.y, bite:0, target:null, life:20 });
+    const z = topZ(g); while (g.top < g.rows.length && g.rows[g.top].done) g.top++;
+    if (g.top < g.rows.length && topZ(g) > z) g.events.push({ type:'sheet' });
+  }
+  function pick(g) { const v = g.seen; for (let i = 0; i < 12 && v.length; i++) { const c = v[Math.floor(g.rnd()*v.length)]; if (!c.dead) return c; } return null; }
+  const NEAR = 26; // even the first poke takes in a neighbor or two
+  const heat = g => g.up.fire+(g.trait === 'cemani' ? 3 : 0);
+  const reachOf = g => (NEAR+g.s.rad)*g.s.wide*(1+.5*g.still);
+  const reach = (c,p) => c.open || (p > 0 && reach(c.over,p-1));
+  function strike(g, x, y, k = 1) { // hits what you can see under the pointer, plus every uncovered cell in reach, at any depth
+    const s = g.s, u = g.up; let best = visibleAt(g,Math.max(0,Math.min(W-1,x)),Math.max(0,Math.min(H-1,y)));
+    if (!best) { let bd = 1e9; for (const c of g.seen) if (!c.dead) { const q = Math.hypot(c.x-x,c.y-y); if (q < bd) { bd = q; best = c; } } if (!best) return; x = best.x; y = best.y; }
+    const big = g.rnd() < s.crit, slam = k === 1 && u.glove && ++g.swings%(12-2*u.glove) === 0;
+    const d = s.dmg*k*(big ? s.critx : 1)*(slam ? 8 : 1)*(1+.12*u.combo*g.combo)*(1+g.rush), R = reachOf(g)*(slam ? 1.6 : 1), hit = [best];
+    for (let z = topZ(g), e = Math.min(g.rows.sheets.length-1,g.low+1+u.pierce); z <= e; z++) for (const q of g.rows.sheets[z].rows) if (!q.done && Math.abs(q.y-y) < R+12) for (const c of q.cells) if (!c.dead && c !== best && Math.hypot(c.x-x,c.y-y) < R && reach(c,u.pierce)) hit.push(c);
+    if (k === 1) best.aimT = g.t; for (const c of hit) {
+      if (heat(g)) { if (c.burn <= g.t) g.burning.push(c); c.burn = g.t+3; }
+      hurt(g, c, soft(g,c,d*(c === best ? T.aim : 1)*(c.hp >= c.max ? 1+u.fresh*.6 : 1)), 'finger'); if (!c.dead && !c.gold && (mastered(g,c.l) || u.exec && c.hp < c.max*.12*u.exec)) { c.hp = 0; kill(g,c,'finger'); }
+    }
+    g.events.push({ type:'swing', x, y, big, slam, r:R });
+    if (k === 1 && u.bolt && g.rnd() < .15+.1*u.bolt) { let px = x, py = y; for (let i = 0; i < 8+u.fork2*6; i++) { const o = pick(g); if (!o) break; g.events.push({ type:'zap', x:px, y:py, x2:o.x, y2:o.y }); px = o.x; py = o.y; hurt(g,o,s.base*2.5); } }
+    if (k === 1 && g.trait === 'polish' && (g.hair = (g.hair||0)+1)%4 === 0) { let px = x, py = y; for (let i = 0; i < 4; i++) { const o = pick(g); if (!o) break; g.events.push({ type:'zap', x:px, y:py, x2:o.x, y2:o.y }); px = o.x; py = o.y; near(g,o.x,o.y,40,c => hurt(g,c,s.base*25)); } }
+    if (k === 1 && g.trait === 'lavender') g.echoes.push({ x, y, t:.5 });
+    if (k === 1 && u.twin) strike(g, W-x, y, .3+.25*u.twin);
+  }
+  const fist = g => g.s.dmg*T.aim*g.s.rate*(1+Math.min(1,g.s.crit)*(g.s.critx-1)); // damage a second of your own aimed strikes
+  // Now and then one cell of the top sheet turns golden and stays so until somebody breaks it. It takes a few seconds of your own strikes and holds a random prize.
+  function gild(g) {
+    const z = topZ(g), v = g.seen.filter(c => !c.dead && c.z === z && c.ripe <= g.t && g.rows[c.r].alive > g.rows[c.r].size*.5), c = v[Math.floor(g.rnd()*v.length)]; if (!c) return;
+    const dps = fist(g), t = Math.min(T.nugget*2,Math.max(T.nugget,c.max*T.tough/dps));
+    c.plain = c.max; c.hp = c.max = t*dps; c.gold = true; c.ripe = Infinity; g.nugget = c; g.events.push({ type:'gild', x:c.x, y:c.y });
+  }
+  const PRIZES = { dmg:'Double damage', glory:'Triple glory', party:'Helper party', jackpot:'Jackpot', eggs:'Egg storm', free:'Free upgrade', ready:'All powers ready' };
+  function prize(g, c) {
+    const u = g.up, more = 1+u.purity*.25, any = Object.keys(POWERS).some(k => u[k]), v = Object.keys(PRIZES).filter(k => k !== g.lastPrize && (k !== 'party' || g.helpers.length > 1) && (k !== 'ready' || any) && (k !== 'free' || cheapest(g) < Infinity)), k = v[Math.floor(g.rnd()*v.length)]; let n = 0;
+    g.goldCd = 52-u.gold*7; g.lastPrize = k; g.prizes++;
+    if (k in g.buff) n = g.buff[k] = 12*more;
+    if (k === 'jackpot') { n = Math.round(Math.max(20*c.val*g.s.glory,g.inc*25*more)); g.glory += n; }
+    if (k === 'eggs') for (let i = 0; i < 12*more; i++) { const o = pick(g); if (o) { fuse(g,{ x:o.x, y:o.y, t:.01+i*.18, drop:true }); fuse(g,{ x:o.x, y:o.y, t:.6+i*.18, d:fist(g)*.5, r:105, look:'egg' }); } }
+    if (k === 'free') { let b = null; for (const q in NODES) if (visible(g,q) && u[q] < NODES[q].max && (!b || cost(g,q) < cost(g,b))) b = q; give(g,b); n = NODES[b].name; }
+    if (k === 'ready') for (const q in POWERS) g.pcd[q] = 0;
+    g.events.push({ type:'prize', k, n, x:c.x, y:c.y });
+  }
+  // Powers: you decide when and where. cd: seconds to recover.
+  const POWERS = { boom:{ cd:14 }, roll:{ cd:22 }, swarm:{ cd:30 }, cry:{ cd:40 } }, recover = (g,k) => POWERS[k].cd*Math.pow(.88,g.up.cool);
+  function cast(g, k, x, y) {
+    const n = g.up[k], u = g.up; if (!n || g.phase !== 'play' || g.dive > 0 || (g.pcd[k]??0) > 0) return false; const hit = fist(g)*(1+u.might*.4); x = Math.max(0,Math.min(W-1,x)); y = Math.max(0,Math.min(H-1,y));
+    if (k === 'boom') for (let i = 0; i < 3; i++) fuse(g,{ x, y, t:.05+i*.16, d:hit*T.boom*(.3+n*.7)*(i ? .6 : 1), r:(90+n*14)*(1+i*.12), boom:i+1 }); // three waves, each reaching what the last one uncovered
+    if (k === 'roll') { const dir = x < W/2 ? 1 : -1; g.rolls.push({ x:dir > 0 ? -60 : W+60, y, dir, r:44+n*7, d:hit*T.roll*(.3+n*.7), hit:new Set() }); }
+    if (k === 'swarm') for (let i = 0; i < 6+n*4; i++) g.helpers.push({ kind:'virus', x:x+(g.rnd()-.5)*120, y:y+(g.rnd()-.5)*120, bite:g.rnd()*.3, target:null, life:10 });
+    if (k === 'cry') g.buff.cry = 5+n*2;
+    if (u.frenzy) g.buff.frenzy = 6; g.pcd[k] = recover(g,k); g.ripeP[k] = 0; g.events.push({ type:'cast', k, x, y }); return true;
+  }
+  const orbiters = (g,x,y) => Array.from({length:g.up.orbit}, (_,i) => { const a = g.orbitA+i*6.283/g.up.orbit, r = 69+g.s.rad*.6; return { x:x+Math.cos(a)*r, y:y+Math.sin(a)*r, a }; });
+
+  const bitten = (g,l) => { if (mastered(g,l)) return 1; const c = g.seen.find(c => c.l === l && !c.gold); return c ? Math.min(1,soft(g,c,g.s.dmg*T.aim)/c.max) : 0; };
+  function step(g, dt, input) {
+    if (g.phase === 'over') return;
+    g.t += dt; const on = input.over || input.down; if (g.dive > 0) { g.dive -= dt; return; }
+    if (g.phase === 'last') { // one cell, one finger, and no help from anybody: point at it for a moment
+      g.lastT = on && Math.hypot(input.x-W/2, input.y-H/2) < 90 ? (g.lastT||0)+dt : 0; if (g.lastT > 2.5) { g.killed = TOTAL; g.phase = 'over'; g.events.push({ type:'end' }); }
+      return;
+    }
+    const s = g.s, u = g.up, x = input.x, y = input.y;
+    stream(g,dt); g.bite = LAYERS.map((_,l) => giving(g,l)); g.seen = []; for (let z = topZ(g), e = Math.min(g.rows.sheets.length-1,g.low+1); z <= e; z++) for (const R of g.rows.sheets[z].rows) if (!R.done) for (const c of R.cells) if (!c.dead && c.open) g.seen.push(c);
+    for (const k in g.buff) if (g.buff[k] > 0) g.buff[k] -= dt; { const q = Math.exp(-dt/40); for (const k in g.tally) g.tally[k] *= q; g.inc += ((g.paid-(g.paidAt??g.paid))/dt-g.inc)*Math.min(1,dt/15); g.paidAt = g.paid; }
+    for (const k in POWERS) if (u[k]) { if ((g.pcd[k] = (g.pcd[k]??0)-dt) > 0) g.ripeP[k] = 0; else if (u.herald && (g.ripeP[k] = (g.ripeP[k]||0)+dt) > 4) { let b = null, bn = -1; for (let i = 0; i < 8; i++) { const c = pick(g); if (!c) break; let n = 0; for (const o of g.seen) if (Math.hypot(o.x-c.x,o.y-c.y) < 110) n++; if (n > bn) { bn = n; b = c; } } if (b) cast(g,k,b.x,b.y); } }
+    g.cd -= dt*(g.buff.cry > 0 ? 2 : 1); g.orbitA += dt*3.4; g.idle += dt; if (g.idle < 1.5) { g.active += dt; const wait = g.active-g.buyAt, need = wait > 16 ? cheapest(g)-g.glory : 0; if (need > 0 && need < 1e15) { const tip = Math.min(need,need*dt/Math.max(dt,27-wait)+need*dt*.05); g.glory += tip; g.tips = (g.tips||0)+tip; } } // never more than 30 seconds of digging without something to buy
+    if (g.w.squire && g.auto && (g.autoCd -= dt) <= 0) { g.autoCd = .4; let b = null; for (const k in NODES) if (canBuy(g,k) && (!b || cost(g,k) < cost(g,b))) b = k; if (b && buy(g,b)) g.events.push({ type:'learn', k:b }); }
+    g.combo = Math.max(0,Math.min(1,g.combo+(g.idle < .7 ? dt/3 : -dt)));
+    if ((g.streakT -= dt) <= 0) g.streak = 0;
+    if ((g.beat += dt) > 1.5) { g.beat = 0; if (g.seen.some(c => c.l === 7)) g.events.push({ type:'beat' }); }
+    if ((g.gooseCd -= dt) <= 0) { g.gooseCd = .35; const c = pick(g); if (g.trait === 'sussex') g.gooseCd = .2; if (c && (c.l === 1 || g.trait === 'sussex') && c.ripe <= g.t) { c.ripe = g.t+4; c.gold = false; } }
+    if (u.gold && (!g.nugget || g.nugget.dead) && (g.goldCd -= dt) <= 0) gild(g);
+    { const v = Math.hypot(x-g.px,y-g.py)/Math.max(dt,.001); g.px = x; g.py = y; // how the pointer moves, for the two breeds that care
+      if (g.trait === 'jungle') g.rush += (Math.min(1,v/700)-g.rush)*Math.min(1,dt*(v/700 > g.rush ? 8 : 1.5)); if (g.trait === 'bare') g.still = Math.max(0,Math.min(1,g.still+(g.idle > .7 ? -dt : v < 60 ? dt/3 : -dt*3))); }
+    if (g.echoes.length) { for (const e of g.echoes) e.t -= dt; while (g.echoes.length && g.echoes[0].t <= 0) { const e = g.echoes.shift(); strike(g,e.x,e.y,.5); } }
+    if (on && g.cd <= 0) { g.idle = 0; strike(g,x,y); g.cd = 1/s.rate; } // your finger strikes by itself wherever you point
+
+    const lit = []; g.fuses = g.fuses.filter(f => (f.t -= dt) > 0 || (lit.push(f), false));
+    for (const f of lit) { if (f.one) hurt(g,f.one,f.d,f.by); else if (f.boom) { g.events.push({ type:'boom', x:f.x, y:f.y, r:f.r, n:f.boom }); near(g,f.x,f.y,f.r,c => hurt(g,c,soft(g,c,f.d),'power')); } else if (f.drop) g.events.push({ type:'egg', x:f.x, y:f.y }); else { g.events.push({ type:'blast', x:f.x, y:f.y, r:f.r, look:f.look }); near(g,f.x,f.y,f.r,c => hurt(g,c,f.d)); } }
+    if (heat(g) && (g.fireT = (g.fireT||0)-dt) <= 0) { g.fireT = .5; g.burning = g.burning.filter(c => !c.dead && c.burn > g.t); for (const c of g.burning) hurt(g,c,s.base*.6*heat(g)*s.sky); }
+
+    // Helpers share in most of the ramp. paw: they also grow with your own finger, so they matter all the way down.
+    const nip = (c,d,by) => hurt(g,c,soft(g,c,d,.7),by), hdt = dt*(g.buff.cry > 0 ? 2 : 1)*(g.buff.party > 0 ? 3 : 1)*(g.buff.frenzy > 0 ? 1+u.frenzy*.5 : 1), paw = s.base*Math.pow(fist(g)/s.base/32,T.kin), rowsV = 4+Math.floor(g.helpers.length/5), zt = topZ(g), high = g.helpers.length ? g.seen.filter(c => c.z === zt) : []; // high: what is left of the highest sheet. Every helper goes there first
+    for (const h of g.helpers) {
+      const v = h.kind === 'virus', K = h.kind === 'king'; if (h.life) h.life -= dt;
+      if (!h.target || h.target.dead) { // viruses take it row by row, chicks start with what is nearest to your pointer, a king wants its healthiest cell
+        h.target = null; let bd = 1e9; const try_ = c => { if (!c.dead && c.open) { const d = Math.hypot(c.x-(v ? h.x : x),c.y-(v ? h.y : y))+g.rnd()*90; if (d < bd) { bd = d; h.target = c; } } };
+        if (K) { for (let i = 0; i < 8 && high.length; i++) { const c = high[Math.floor(g.rnd()*high.length)]; if (!c.dead && (!h.target || c.hp > h.target.hp)) h.target = c; } } else if (v) for (let i = g.top; i < Math.min(g.rows.length,g.top+rowsV); i++) { if (g.rows[i].z === zt || !h.target) g.rows[i].cells.forEach(try_); } else high.forEach(try_);
+        if (!h.target) g.seen.forEach(try_);
+      }
+      if (!h.target) continue; const ty = h.target.y-(v || K ? 0 : 14), dx = h.target.x-h.x, dy = ty-h.y, d = Math.hypot(dx,dy), spd = v ? s.vspd : K ? 260 : 225; h.bite -= hdt; h.dir = dx < 0 ? -1 : 1;
+      if (d > 9) { const m = Math.min(d,Math.max(spd,d*1.5)*hdt); h.x += dx/d*m; h.y += dy/d*m; }
+      else if (h.bite <= 0) { h.bite = v ? s.vbite : K ? 1.4 : .5; h.peck = g.t; const bite = paw*s.help*(K ? T.king : v ? T.virus*(1+u.teeth*.7) : T.chick*(1+u.beak*.7)); near(g,h.target.x,h.target.y,K ? 72+u.king*8 : 30+(v ? u.teeth : u.beak)*11,c => nip(c,bite,h)); if (K) { g.events.push({ type:'stomp', x:h.x, y:h.y }); h.target = null; } }
+    }
+    g.helpers = g.helpers.filter(h => h.life === undefined || h.life > 0);
+    for (const w of g.worms) { const R = g.rows[Math.min(g.top,g.rows.length-1)]; w.x += w.dir*140*hdt; if (w.x > W+30) w.dir = -1; if (w.x < -30) w.dir = 1; w.y += (R.y-w.y)*Math.min(1,dt*3); w.trail.unshift([w.x,w.y+Math.sin(w.x*.12)*4]); if (w.trail.length > 40) w.trail.pop(); if ((w.bite -= hdt) <= 0) { w.bite = .22; near(g,w.x,w.y,42,c => nip(c,paw*T.worm*s.help,'help')); } }
+    for (const h of g.ghosts) { const R = g.rows[Math.min(g.top,g.rows.length-1)]; h.x += h.dir*105*hdt; if (h.x > W+40) h.dir = -1; if (h.x < -40) h.dir = 1; h.y += (R.y-h.y)*Math.min(1,dt*1.5); if ((h.bite -= hdt) <= 0) { h.bite = .4; near(g,h.x+h.dir*10,h.y,51,c => { h.peck = g.t; nip(c,paw*T.ghost*s.help,'help'); }); } }
+    if (u.orbit) for (const o of orbiters(g,x,y)) near(g,o.x,o.y,33,c => { if (c.oc < g.t) { c.oc = g.t+.25; nip(c,paw*T.orbit*(1+u.heavy*.8)*s.help,'help'); } });
+    for (const o of g.rolls) { o.x += o.dir*430*dt; near(g,o.x,o.y,o.r,c => { if (!o.hit.has(c)) { o.hit.add(c); hurt(g,c,soft(g,c,o.d),'power'); } }); }
+    if (g.rolls.length) g.rolls = g.rolls.filter(o => o.x > -90 && o.x < W+90);
+
+    if (g.w.omen && g.idle < 1.5 && (g.omenCd -= dt) <= 0) { g.omenCd = 15-g.w.omen*3; g.events.push({ type:'egg', x, y, size:2.4 }); fuse(g,{ x, y, t:.6, d:s.base*30, r:195, look:'egg' }); }
+    if (u.egg && (g.eggCd -= dt) <= 0) { g.eggCd = (5-u.egg*.6)*s.tempo; for (let i = 0; i <= u.yolk; i++) { const c = pick(g); if (c) { g.events.push({ type:'egg', x:c.x, y:c.y }); fuse(g,{ x:c.x, y:c.y, t:.6+i*.12, d:s.base*9*s.sky, r:105, look:'egg' }); } } }
+    if (u.fork && (g.forkCd -= dt) <= 0) { g.forkCd = (5-u.fork*.6)*s.tempo; for (let z = topZ(g), k = 2+u.tines; k > 0 && z < g.rows.sheets.length; z++) { let any = false; for (const R of g.rows.sheets[z].rows) for (const c of R.cells) if (!c.dead && Math.hypot(c.x-x,c.y-y) < 57) { any = true; hurt(g,c,s.base*10*s.sky); } if (any) k--; } g.events.push({ type:'fork', x, y }); }
+    if (u.ray && (g.rayCd -= dt) <= 0) { g.rayCd = (5.5-u.ray*.6)*s.tempo; const h = 36+u.halo*21; g.events.push({ type:'ray', y, h }); for (const c of g.seen) if (Math.abs(c.y-y) < h) hurt(g,c,s.base*6*s.sky); }
+    if (u.salt && (g.saltCd -= dt) <= 0) { g.saltCd = 4*s.tempo; for (let i = 0; i < 24+u.salt*18; i++) { const c = pick(g); if (c) { g.events.push({ type:'salt', x:c.x, y:c.y }); fuse(g,{ t:.25+g.rnd()*.4, d:s.base*4*s.sky, one:c }); } } }
+
+    if (g.top >= g.rows.length) { g.killed = TOTAL-1; g.fuses = []; g.phase = 'last'; g.dive = 3; g.events.push({ type:'last' }); }
+  }
+  function skip(g) { // playtest: finish the layer your highest unfinished row is in
+    const l = g.rows[g.top]?.l; if (l === undefined || g.phase !== 'play') return; for (let i = g.top; i < LAYERS[l].to; i++) { const R = g.rows[i]; if (R.done) continue; for (const c of R.cells) if (!c.dead) gain(g,c); rowCheck(g,R); }
+    if (l < 7 && g.deep < l+1) { g.deep = l+1; g.events.push({ type:'layer', l:l+1 }); }
+    g.events = g.events.filter(e => e.type === 'layer');
+  }
+  return { bitten,POWERS,PRIZES,cast,recover,fist,TRAITS,reachOf,giving,mastered,WISHES,haul,canWish,wish,allWished,RANKS,reshape,get W() { return W; },get H() { return H; },TOTAL,LAYERS,NODES,TABS,PRICES,T,create,pack,step,buy,give,canBuy,cost,cheapest,STEPS,price,visible,stats,restat,skip,orbiters,topZ,visibleAt };
+})();
+</script>
+
+<script id="art">
+// ---- Tissue painting. No DOM in here either: the page and a background worker both run it. ----
+const {LAYERS,NODES,TABS} = Sim; let {W,H} = Sim;
+const BAYER = [0,8,2,10,12,4,14,6,3,11,1,9,15,7,13,5].map(v => v/16-.47), bayer = (x,y) => BAYER[(y&3)*4+(x&3)];
+const hash = (x,y) => { let n = (x*374761393+y*668265263)|0; n = Math.imul(n^(n>>>13),1274126177); return ((n^(n>>>16))>>>0)/4294967296; };
+const rgb = {}; const abgr = c => rgb[c] ??= (255<<24|parseInt(c.slice(5,7),16)<<16|parseInt(c.slice(3,5),16)<<8|parseInt(c.slice(1,3),16))>>>0;
+
+// ---------------------------------------------------------------- tissue art
+// Each painter gets: dx,dy from the cell center, e = distance to the cell edge, the cell, and x,y. Returns a color or null.
+const lit = (dx,dy,s) => -(dx+dy*1.3)/s;
+const PAINT = [
+  (dx,dy,e,c,x,y) => { // feathers: shaft and barbs
+    if (e < 1) return null; if (e < 2.1) return '#6b5560';
+    const lean = dx-dy*((c.v%3)-1)*.18; if (Math.abs(lean) < 1.1) return '#b98f6a';
+    const barb = (((dy-Math.abs(lean)*.9)%5)+5)%5, t = lit(dx,dy,18)+bayer(x,y)*.5;
+    if (barb < 1) return t > .2 ? '#d9c7b8' : '#a68f90'; return t > .45 ? '#fffaf0' : t > -.35 ? '#f3e6d6' : '#d9c7b8';
+  },
+  (dx,dy,e,c,x,y) => { // skin: flat leathery scales, creased across, with a lit upper edge
+    if (e < .9) return '#5c1f33'; if (e < 2) return dx+dy*1.3 < 0 ? '#ba636f' : '#7d2447';
+    if (e < 3.4) return dx+dy*1.3 < 0 ? '#ffd3cb' : '#ba636f';
+    const a = c.v*.8+.4, u = dx*Math.cos(a)+dy*Math.sin(a), w = -dx*Math.sin(a)+dy*Math.cos(a), f = (((u+Math.sin(w*.35+c.v)*1.3)%11)+11)%11;
+    if (f < 1.1 && hash(c.v*31+Math.floor(u/11),(w+40)>>3) > .25) return '#a13a5c'; if (f < 2.2) return '#f3aeb0';
+    const t = lit(dx,dy,22)+bayer(x,y)*.4; return t > .35 ? '#f3aeb0' : t > -.4 ? '#dc8b96' : '#c8687c';
+  },
+  (dx,dy,e,c,x,y) => { // fat: beveled gold gems
+    if (e < .9) return '#8f3f52'; if (e < 2.4) return '#c87380'; if (e < 5) return dx+dy < 0 ? '#b9822f' : '#8a5a22';
+    const b = dx+dy*1.1+(c.v-4)*3; if (e < 6.2 && dx+dy < 0) return '#fff0b8';
+    return b < -12+bayer(x,y)*2 ? '#f7dc93' : b < 3 ? '#eec76a' : b < 8 ? '#f7dc93' : '#d19f43';
+  },
+  (dx,dy,e,c,x,y) => { // muscle fibers
+    if (e < .8) return null; if (e < 1.8) return '#4a0c14';
+    if (c.v < 3) { const q = Math.hypot((dx-c.v*7+6)/6,(dy-1)/2.6); if (q < .75) return dy < 1 ? '#b8ecc6' : '#6fba92'; if (q < 1.15) return '#1f5a45'; }
+    const st = (((x+Math.round(dy*dy*.09))%6)+6)%6, t = -dy/9+bayer(x,y)*.35;
+    if (st === 0) return t > .2 ? '#a5363c' : '#6b1720'; return t > .55 ? '#e07a72' : t > .05 ? '#c94f50' : t > -.5 ? '#ad3b41' : '#852530';
+  },
+  (dx,dy,e,c,x,y) => { // blood: round cells drifting in dark plasma
+    const an = Math.atan2(dy,dx), d = Math.hypot(dx,dy);
+    if (c.v === 0) { const q = 13.5+Math.sin(an*9)*1.6; if (d < q) { if (d > q-1.6) return '#8f6f86'; if (Math.hypot(dx-2,dy-1) < 5) return dx+dy > 3 ? '#8d5f94' : '#b48ab8'; return lit(dx,dy,16)+bayer(x,y)*.5 > 0 ? '#fffaf6' : '#dccbd8'; } }
+    else { const sq = [1,1,.86,.92,1,.8,.95][c.v-1], q = Math.hypot(dx,dy/sq), m = lit(dx,dy,17)+bayer(x,y)*.4;
+      if (q < 15) { if (q > 13.6) return '#4d0a16'; if (q < 6) return dx+dy < -2 ? '#7a1220' : '#a3202c'; if (q < 7.5) return '#8a1826'; return m > .65 ? '#ffb09a' : m > .3 ? '#ee5f52' : m > -.35 ? '#cf3434' : '#98202b'; } }
+    return hash(x>>2,y>>1) > .8 ? '#6d1826' : '#571220';
+  },
+  (dx,dy,e,c,x,y) => { // bone
+    if (e < .8) return '#6e4d42'; if (e < 2) return '#b39a80';
+    if (c.v < 5) { const sx = Math.abs(dx+((c.v%3)-1)*5), sy = Math.abs(dy-(c.v%2)*2); if (sx < 11 && sy < 2.4) return sy < 1 && hash(x>>1,y) > .4 ? '#b0263a' : '#6a1420'; if (sx < 12.5 && sy < 3.6) return '#fffaf0'; }
+    const n = hash(x>>1,y); if (n > .955) return '#a58c72'; const t = lit(dx,dy,24)+bayer(x,y)*.45+Math.sin(y*1.1)*.08;
+    return t > .4 ? '#fbf5e4' : t > -.3 ? '#eee1cb' : '#d8c6aa';
+  },
+  (dx,dy,e,c,x,y) => { // nerves: spiky gold stars in a dark web
+    const an = Math.atan2(dy,dx), d = Math.hypot(dx,dy), n = 5+c.v%3, q = 10+Math.pow(Math.abs(Math.cos(an*n/2+c.v)),5)*13+Math.sin(an*7+c.v)*1.2;
+    if (d < q) { if (d > q-1.4) return '#6b3a14'; const nd = Math.hypot(dx-1,(dy-1)*1.3); if (nd < 3) return '#3a1808'; if (nd < 5.5) return '#8a4a1c'; const m = lit(dx,dy,20)+bayer(x,y)*.6; return m > .4 ? '#fff0a8' : m > -.1 ? '#f2bf4c' : '#cc8a2c'; }
+    if (e < 1.3) return (x+y*2)%5 > 1 ? '#7a6247' : '#b59a6c'; return hash(x>>1,y>>1) > .9 ? '#2f5257' : '#1c3539';
+  },
+  (dx,dy,e,c,x,y) => { // heart
+    if (e < .9) return null; if (e < 2) return '#30060f';
+    const vein = c.v === 7, t = lit(dx,dy,17)+bayer(x,y)*.45, w = Math.abs(((dx*.8-dy+Math.sin(dx*.4)*2+c.v*5)%11+11)%11);
+    if (vein) return w < 2 ? '#a4d9e0' : t > .2 ? '#3f93a0' : '#1f5a6a';
+    if (e < 3.3 && t > .2) return '#ffb0a0'; if (w < 1.4) return '#7a1026'; return t > .45 ? '#f0605a' : t > -.2 ? '#cf2f3f' : '#981a30';
+  },
+];
+
+// Feathers and skin wear the colors of the chicken they belong to. odd: how many feathers in 8 are the second color.
+const PLUME = ['#6b5560','#b98f6a','#a68f90','#d9c7b8','#f3e6d6','#fffaf0'], HIDE = ['#4a1230','#5c1f33','#7d2447','#a13a5c','#ba636f','#c8687c','#dc8b96','#f3aeb0','#ffd3cb'];
+let dye = null; const worn = (c,q) => !dye || c.l > 1 ? q : c.l ? dye.skin?.[q] || q : (c.v < dye.odd ? dye.alt : dye.plume)[q] || q;
+const zip = (a,b) => Object.fromEntries(a.map((k,i) => [k,b[i]]));
+
+function paintFree(S, f) { const c = mk(S,S), k = c.getContext('2d'), h = S/2-.5; for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) { const q = f(x-h,y-h,x,y); if (q) { k.fillStyle = q; k.fillRect(x,y,1,1); } } return c; }
+
+// The body is painted a sheet at a time, before you can see it. Every pixel belongs to its nearest cell,
+// whichever layer that cell is from, so tissues lock together with no seam.
+const VOID = '#0c0910', GOLDEN = ['#5c2e00','#8f5200','#c67c00','#f0a800','#ffc814','#ffe45c','#fffbe0'];
+const FINE = 1.15; // art is drawn this much finer than it was designed
+function paintLine(S, y, xa, xb, px, own, i) { // one line of pixels
+  if (S.flow) { // a stream is painted as a loop: its left edge continues its right edge, and rows never overlap
+    const R = S.rows[Math.min(S.rows.length-1,Math.floor(y/S.py))], n = R.cells.length, edge = Math.min(y-R.y,R.y-y)+S.py/2+.5;
+    for (let x = xa; x < xb; x++, i++) { let d1 = 1e9, d2 = 1e9, b = null, bx = 0; const c0 = Math.round(x/R.p-(R.odd?0:.5));
+      for (let q = c0-1; q <= c0+1; q++) { const o = R.cells[((q%n)+n)%n]; let dx = x-o.hx; dx -= Math.round(dx/W)*W; const d = Math.abs(dx); if (d < d1) { d2 = d1; d1 = d; b = o; bx = dx; } else if (d < d2) d2 = d; }
+      px[i] = abgr(worn(b,PAINT[b.l](bx*FINE,(y-b.y)*FINE,Math.min(edge,(d2-d1)*.62)*FINE,b,x,y) || '#241019')); if (b.l === 4 && (d1*d1+(y-b.y)**2)*FINE*FINE > 225) px[i] = (px[i]&0xffffff|0xfe000000)>>>0; if (own) own[i] = b.id; }
+    return;
+  }
+  const j = Math.floor(y/S.py), Qs = S.rows.slice(Math.max(0,j-1),j+2); for (const Q of Qs) { Q.xs ||= Float64Array.from(Q.cells,c => c.hx); Q.ys ||= Float64Array.from(Q.cells,c => c.y); }
+  for (let x = xa; x < xb; x++, i++) {
+    let d1 = 1e9, d2 = 1e9, bq = null, bi = 0;
+    for (let n = 0; n < Qs.length; n++) { const Q = Qs[n], s = Q.py/Q.p, xs = Q.xs, ys = Q.ys, c0 = Math.round(x/Q.p-(Q.odd?0:.5));
+      for (let q = Math.max(0,c0-1), qe = Math.min(xs.length-1,c0+1); q <= qe; q++) { const dx = (x-xs[q])*s, dy = y-ys[q], d = dx*dx+dy*dy; if (d < d1) { d2 = d1; d1 = d; bq = Q; bi = q; } else if (d < d2) d2 = d; } }
+    const b = bq.cells[bi]; px[i] = abgr(worn(b,PAINT[b.l]((x-b.x)*FINE,(y-b.y)*FINE,(Math.sqrt(d2)-Math.sqrt(d1))*.62*FINE,b,x,y) || '#241019'));
+    if (own) { own[i] = b.id; if (x < b.x0) b.x0 = x; if (x > b.x1) b.x1 = x; if (y < b.y0) b.y0 = y; if (y > b.y1) b.y1 = y; }
+  }
+}
+// The box of a cell is found while painting. Everything a finished sheet needs travels in three arrays.
+function number(S) { const cells = S.rows.flatMap(R => R.cells); cells.forEach((c,i) => { c.id = i; c.x0 = W; c.y0 = H; c.x1 = c.y1 = -1; }); return cells; }
+</script>
+
+<script>
+const $ = id => document.getElementById(id);
+const cv = $('game'), CPU = { willReadFrequently:true }, ctx = cv.getContext('2d', CPU); // tiny canvases are fastest on the CPU
+const mk = (w,h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; c.getContext('2d', CPU); return c; };
+// Sheets are painted by a worker, well before you reach them. If there is no worker, they are painted here in small slices.
+function install(S, cells, px, own) { const n = cells.length; for (const c of cells) { c.look = -2; c.cut = false; } S.art = { px, own, cells, size:new Float32Array(n), glow:new Uint8Array(n), gild:new Uint8Array(n), flow:S.flow }; S.job = null; } // size: 0 is dead, 1 is whole
+function paintSheet(S, until = Infinity) {
+  const J = S.job ||= { y:0, px:new Uint32Array(W*H), own:new Int16Array(W*H), cells:number(S) };
+  for (; J.y < H; J.y++) { if (performance.now() > until) return false; paintLine(S,J.y,0,W,J.px,J.own,J.y*W); }
+  install(S,J.cells,J.px,J.own); return true;
+}
+let painter = null, era = 0, asked = new Set(); // era: which chicken the paint is for
+try {
+  const url = URL.createObjectURL(new Blob([$('sim').textContent,$('art').textContent,`
+    const body = Sim.create(null), all = body.rows.sheets;
+    const jobs = []; let era = 0, busy = false; // work for an earlier chicken is thrown away, and the sheet nearest to you goes first
+    onmessage = ({data:q}) => { era = q.era; jobs.push(q); if (!busy) { busy = true; setTimeout(next); } };
+    function next() { let q = null; for (let i = jobs.length-1; i >= 0; i--) { if (jobs[i].era !== era) jobs.splice(i,1); else if (!q || jobs[i].z < q.z) q = jobs[i]; } if (!q) { busy = false; return; } jobs.splice(jobs.indexOf(q),1); paint(q); setTimeout(next); }
+    function paint(q) { dye = q.dye; if (q.w !== W || q.h !== H) { Sim.reshape(body,q.w,q.h); W = q.w; H = q.h; } const S = all[q.z], cells = number(S), px = new Uint32Array(W*H), own = new Int16Array(W*H), box = new Int16Array(cells.length*4);
+      for (let y = 0; y < H; y++) paintLine(S,y,0,W,px,own,y*W); cells.forEach((c,i) => box.set([c.x0,c.y0,c.x1,c.y1],i*4)); postMessage({ z:q.z, era:q.era, px, own, box },[px.buffer,own.buffer,box.buffer]); }`]));
+  painter = [new Worker(url),new Worker(url)]; for (const w of painter) { w.onerror = () => { painter = null; }; w.onmessage = ({data:q}) => { if (q.era !== era) return; asked.delete(q.z); const S = g.rows.sheets[q.z]; if (S.art || q.z < Sim.topZ(g)) return; const cells = number(S); cells.forEach((c,i) => { [c.x0,c.y0,c.x1,c.y1] = q.box.subarray(i*4,i*4+4); }); install(S,cells,q.px,q.own); }; }
+} catch { painter = null; }
+const AHEAD = 7; let lag = false, late = false; // lag: a sheet you can already see into is still being painted
+function order() { const all = g.rows.sheets, a = Sim.topZ(g), b = Math.min(all.length-1,Math.max(a,g.low+1)); if (painter) for (let z = a; z <= b+AHEAD && z < all.length; z++) if (!all[z].art && !asked.has(z)) { asked.add(z); painter[z%2].postMessage({ z, era, dye, w:W, h:H }); } return [all,a,b]; }
+function ready() { // which sheets to draw: from the top one down to the deepest you have opened, as far as they are painted
+  const [all,a,b] = order();
+  if (!all[a].art) { if (painter && boardFor) return null; paintSheet(all[a]); } let e = a; // digging faster than the painters: hold the picture for a moment
+  while (e < b && (all[e+1].art || (!painter || !boardFor) && paintSheet(all[e+1]))) e++;
+  if (!painter) { const until = performance.now()+3; for (let z = b+1; z <= b+3 && z < all.length; z++) if (!all[z].art && !paintSheet(all[z],until)) break; }
+  for (let z = a-1; z >= 0 && (all[z].art || all[z].job); z--) all[z].art = all[z].job = null;
+  late = lag; lag = e < b; return [a,e];
+}
+
+// ---------------------------------------------------------------- the chicken and its meadow
+// Paints ellipsoids as one lit, dithered, outlined form.
+function solid(k, w, h, shapes, ramp, line, tex) {
+  const inside = new Uint8Array(w*h);
+  const prep = shapes.map(([cx,cy,rx,ry,a=0]) => ({cx,cy,rx,ry,c:Math.cos(a),s:Math.sin(a),m:Math.min(rx,ry)}));
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    let best = -1, l = 0;
+    for (const p of prep) { const dx = x-p.cx, dy = y-p.cy, u = (dx*p.c+dy*p.s)/p.rx, v = (-dx*p.s+dy*p.c)/p.ry, q = 1-u*u-v*v; if (q <= 0) continue; const z = Math.sqrt(q)*p.m; if (z > best) { best = z; const nx = u*p.c-v*p.s, ny = u*p.s+v*p.c; l = -nx*.45-ny*.75+Math.sqrt(q)*.45; } }
+    if (best < 0) continue; inside[y*w+x] = 1;
+    const t = (l+.75)/1.65+bayer(x,y)*.12+(tex ? tex(x,y) : 0); k.fillStyle = ramp[Math.max(0,Math.min(ramp.length-1,Math.floor(t*ramp.length)))]; k.fillRect(x,y,1,1);
+  }
+  if (line) { k.fillStyle = line; for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (!inside[y*w+x] && ((x && inside[y*w+x-1]) || (x<w-1 && inside[y*w+x+1]) || (y && inside[(y-1)*w+x]) || (y<h-1 && inside[(y+1)*w+x]))) k.fillRect(x,y,1,1); }
+}
+// w: body feathers, dark to light. t: tail. n: head and neck. tex: feather pattern. comb: single, rose, crest or none. skin: hide colors.
+const INK = ['#0f0d18','#1c1928','#2c2a40','#444866','#7a86a8'], SNOW = ['#9c8494','#c4aeb2','#e4d3c8','#f6eadb','#fffaf0'], RUST = ['#4a1a14','#7a2c1a','#a84624','#cf6a34','#f0a060'], TAN = ['#8a5420','#b87a30','#dca048','#f2c470','#ffe6a4'], ASH = ['#4a5064','#6c748a','#929cb0','#bac4d0','#e2eaf0'], LILAC = ['#6a5a84','#8c7ca8','#b0a2c8','#d0c6e0','#f0eafa'], JADE = ['#0c2a2c','#14484a','#1f6e62','#38a07c','#8ce0a8'], FIRE = ['#7a2a10','#b04a14','#dc7a20','#f7ac3c','#ffe08a'], GOLD = ['#8a5418','#b97a22','#e0a838','#f7cf62','#fff0a8'], MINT = ['#3f7a74','#62a498','#8cc8b8','#b8e4d2','#e8fff2'];
+const PEACH = ['#5a2a18','#6b3a20','#96502c','#b8683c','#cc845a','#d89068','#ecb084','#f8cca0','#ffe6c4'], COAL = ['#08070e','#0c0a14','#16121f','#2a2338','#262033','#3d3350','#3a3149','#544866','#8a7ca6'], SLATE = ['#1c2440','#28304c','#38466c','#50648c','#6478a0','#7088b0','#8ca4c4','#acc4dc','#d8ecf8'];
+const COMBS = { red:['#6a1420','#9c2030','#cf3434','#ee5f52'], black:['#120f1c','#221c30','#3a3050','#665a88'], rose:['#7a2040','#b03a60','#dc6888','#f7a0b0'] };
+const BREEDS = {
+  leghorn:  { name:'White Leghorn', w:SNOW, comb:'single' },
+  rhode:    { name:'Rhode Island Red', w:RUST, t:INK, comb:'single', skin:PEACH, odd:1 },
+  cemani:   { name:'Ayam Cemani', w:INK, comb:'single', red:'black', beak:'black', skin:COAL, line:'#050408' },
+  sussex:   { name:'Speckled Sussex', w:RUST, t:INK, alt:SNOW, odd:3, tex:'speck', comb:'single' },
+  rock:     { name:'Plymouth Rock', w:ASH, alt:INK, odd:4, tex:'bar', comb:'single', skin:PEACH },
+  silkie:   { name:'Silkie', w:SNOW, tex:'fluff', comb:'crest', red:'rose', skin:SLATE, tail:.6, line:'#5a5470' },
+  polish:   { name:'Polish Crested', w:INK, crest:SNOW, alt:SNOW, odd:2, comb:'crest' },
+  buff:     { name:'Buff Orpington', w:TAN, comb:'single', skin:PEACH, plump:1.1 },
+  jungle:   { name:'Red Junglefowl', w:RUST, t:JADE, n:FIRE, alt:JADE, odd:3, comb:'single', tail:1.35 },
+  bare:     { name:'Naked Neck', w:RUST, bare:true, comb:'single' },
+  lavender: { name:'Lavender Araucana', w:LILAC, comb:'rose', red:'rose', tail:.5, skin:SLATE },
+  easter:   { name:'Easter Egger', w:MINT, n:TAN, alt:TAN, odd:3, tex:'lace', comb:'rose', skin:PEACH },
+  golden:   { name:'Golden Chicken', w:GOLD, comb:'single', line:'#5a3208' },
+};
+const NAMES = ['Agnes','Gerald','Henrietta','Bartholomew','Doris','Mildred','Percival','Beatrice','Nugget','Ethelred','Gladys','Cornelius','Brunhilda','Clive','Pru','Ferdinand','Olga','Wendell'];
+const DEEDS = ['the Unbothered','the Round','of the North Fence','the Mild','the Oddly Calm','the Crumb Taker','the Unblinking','of the Good Gravel','the Previously Asleep','the Loud','the Lesser','the Suspiciously Clean'];
+const TRINKETS = ['','','scarf','monocle','hat','bow','medal','eyebrows'];
+const pickOf = (a,seed,i) => a[Math.floor(hash(seed,i*17+5)*a.length)];
+const nameOf = q => q.breed === 'golden' ? 'The Golden Chicken' : q.seed ? pickOf(NAMES,q.seed,1)+' '+pickOf(DEEDS,q.seed,2) : 'The chicken';
+// Two chickens of one breed still differ: build, tail, comb and what they are wearing come from the seed.
+function makeBird(dead, q) {
+  const c = mk(128,128), k = c.getContext('2d'), S = 128, B = BREEDS[q.breed], line = B.line || (B.w === INK ? '#08070e' : '#4a2f3c'), v = i => q.seed ? hash(q.seed,i) : .5;
+  const w = B.w, tail = B.t || w, neck = B.n || w, red = COMBS[B.red || 'red'], rim = B.red === 'black' ? '#050408' : '#4a0f1c', org = B.beak ? ['#0c0a14','#1c1828','#342e48','#6a6088'] : ['#a8601c','#e08c2c','#f7b84c','#ffd98a'], beakLine = B.beak ? '#050408' : '#6b3a10';
+  const fat = (B.plump || 1)*(.94+v(31)*.12), long = (B.tail || 1)*(.85+v(32)*.3), cock = (v(33)-.5)*.3, trinket = q.breed === 'golden' ? 'crown' : q.seed ? pickOf(TRINKETS,q.seed,3) : '';
+  const scal = (x,y) => { const r = Math.floor(y/7), u = ((x+(r%2)*5)%10)-5, z = y%7; return z > 5-Math.abs(u)*.55 && z < 6.6-Math.abs(u)*.55 ? 1 : 0; };
+  const tex = { bar:(x,y) => ((y+x*.35)%9) < 3.5 ? -.5 : 0, lace:(x,y) => scal(x,y)*-.42, fluff:(x,y) => (hash(x>>1,y>>1)-.5)*.42 }[B.tex] || ((x,y) => scal(x,y)*-.2);
+  const foot = B.beak ? ['#08070e','#2a2338','#544866'] : ['#7a4414','#f0a03c','#ffd98a'];
+  for (const [x,f] of [[50,0],[66,3]]) { k.fillStyle = foot[0]; k.fillRect(x-1,96,5,24-f); k.fillRect(x-7,118-f,18,4); k.fillStyle = foot[1]; k.fillRect(x,96,3,23-f); k.fillRect(x-6,119-f,16,2); k.fillStyle = foot[2]; k.fillRect(x,96,1,22-f); }
+  if (B.tex === 'fluff') solid(k,S,S,[[50,102,8,10],[66,101,8,9]],w,line,tex);
+  solid(k,S,S,[[13,54,7,19,-.75],[20,46,7,22,-.45],[29,43,7,21,-.18]].map(([x,y,a,b,r]) => { const h = b*long; return [x+(1-long)*14*(r < -.3 ? 1 : .3),y+(b-h)*.8,a,h,r+cock]; }),tail,line,B.t ? null : tex);
+  if (B.comb === 'single') { const j = v(34)*3-1.5, p = [[85,17-j,4.5,7+j,-.2],[92,14-j,4.5,8+j],[99,18,4,6,.3]]; if (v(35) > .6) p.push([79,23,3.5,5,-.5]); solid(k,S,S,p,red,rim); }
+  if (B.comb === 'rose') solid(k,S,S,[[91,18,10,4,.1],[82,20,5,3.5,-.4]],red,rim);
+  const body = [[54,74,36*fat,27*fat,-.12],[74,74,23*fat,25*fat]], nk = [[84,54,14,25,.3],[92,31,13,12]];
+  if (B.bare) { solid(k,S,S,[[86,50,8.5,26,.25]],COMBS.rose,'#5c1f33',(x,y) => hash(x>>1,y>>1) > .85 ? -.3 : 0); solid(k,S,S,[[50,75,33*fat,26*fat,-.05],[72,77,20*fat,22*fat]],w,line,tex); solid(k,S,S,[nk[1]],w,line,tex); }
+  else { solid(k,S,S,[...body,...nk],w,line,tex); if (B.n) solid(k,S,S,[[84,53,13,23,.3],[92,31,12.4,11.4]],neck,null,(x,y) => ((x+y*.4)%5) < 1 ? -.3 : 0); }
+  solid(k,S,S,[[46,72,24*fat,14*fat,.2],[34,78,14*fat,9*fat,.35]],w,line,(x,y) => ((x*.5+y)%7 < 1.2 ? -.28 : 0)+(B.tex ? tex(x,y)*.8 : 0));
+  if (B.tex === 'speck') { const im = k.getImageData(0,0,S,S), px = new Uint32Array(im.data.buffer), coat = new Set(w.map(abgr)), dot = abgr('#f6eadb'), dim = abgr('#c4aeb2'); // white dots, only where there are body feathers
+    for (let j = 0; j < 20; j++) for (let i = 0; i < 20; i++) { const a = i*7+(j%2)*3+Math.floor(hash(i+q.seed%97,j)*3), b = j*6+Math.floor(hash(j,i+7)*3); for (const [u,z] of [[0,0],[1,0],[0,1],[1,1]]) { const n = (b+z)*S+a+u; if (a+u < S && coat.has(px[n])) px[n] = b > 84 ? dim : dot; } } k.putImageData(im,0,0); }
+  if (B.comb === 'crest') solid(k,S,S,[[88,16,13,10],[78,21,10,9],[97,17,9,8]],B.crest || w,line,(x,y) => (hash(x>>1,y>>1)-.5)*.35);
+  solid(k,S,S,[[100,47,4,7,.1]],red,rim);
+  solid(k,S,S,[[107,33,9,4,.15]],org,beakLine); k.fillStyle = beakLine; k.fillRect(104,34,11,1);
+  if (dead) { k.fillStyle = B.w === INK ? '#f3ebd8' : '#2a1020'; for (let i = -3; i < 4; i++) { k.fillRect(96+i,29+i,2,2); k.fillRect(96+i,29-i,2,2); } }
+  else { k.fillStyle = '#f0a03c'; k.fillRect(93,26,7,7); k.fillStyle = '#1c0f18'; k.fillRect(94,27,5,5); k.fillStyle = '#fff'; k.fillRect(95,28,2,2); k.fillStyle = line; k.fillRect(92,24,8,1); }
+  const box = (a,...l) => { k.fillStyle = a; for (const r of l) k.fillRect(...r); }, cloth = pickOf([['#5a1428','#a82a3c','#dc5a50','#ff9c80'],['#173a5a','#2a6a94','#4a9cc0','#a4d9e0'],['#1f4a34','#3d7a4c','#6fa85a','#c0dc84']],q.seed || 1,4);
+  if (trinket === 'scarf') { solid(k,S,S,[[74,63,4,11,.25]],cloth,'#241019'); solid(k,S,S,[[86,51,15,5,.25]],cloth,'#241019',(x) => x%6 < 2 ? .3 : 0); }
+  if (trinket === 'monocle') { box('#f0d050',[92,23,9,1],[92,34,9,1],[91,24,1,10],[101,24,1,10],[92,35,1,4],[91,39,1,4],[90,43,1,5]); box('#fffbe0',[93,25,2,1]); }
+  if (trinket === 'hat') { box('#0b0910',[80,17,25,4],[84,2,17,16]); box('#34304a',[81,18,23,2],[85,3,15,14]); box('#56507a',[86,3,2,10]); box(cloth[1],[85,13,15,3]); }
+  if (trinket === 'bow') { solid(k,S,S,[[72,23,6,5,.4],[83,20,6,5,-.4]],cloth,'#241019'); box('#241019',[75,19,5,6]); box(cloth[3],[76,20,3,4]); }
+  if (trinket === 'medal') { box(cloth[1],[88,60,3,8],[92,60,3,8]); solid(k,S,S,[[91,72,5,5]],GOLD,'#5a3208'); }
+  if (trinket === 'eyebrows') box(B.w === INK ? '#f3ebd8' : '#1c0f18',[89,20,4,3],[92,21,5,3],[96,23,4,2]);
+  if (trinket === 'crown') { box('#5a3208',[80,12,25,8],[80,5,5,8],[90,3,5,10],[100,5,5,8]); box('#fff0a8',[81,13,23,6],[81,6,3,8],[91,4,3,10],[101,6,3,8]); box('#cf3434',[91,14,3,3]); box('#3f93a0',[84,14,3,3],[98,14,3,3]); }
+  return c;
+}
+const eggImg = mk(34,40); solid(eggImg.getContext('2d'),34,40,[[17,22,13,16],[17,17,10,14]],['#a8887c','#d2b59c','#efdcc0','#fdf3de','#ffffff'],'#4a2f3c');
+const drum = mk(24,14); { const k = drum.getContext('2d'); k.fillStyle = '#5a3a2c'; k.fillRect(13,4,9,5); k.fillStyle = '#fbf5e4'; k.fillRect(13,5,8,3); k.fillRect(20,3,3,3); k.fillRect(20,7,3,3); solid(k,24,14,[[8,6.5,7,5.5]],['#6b3014','#99501f','#c97c34','#eab060'],'#3a1808'); }
+const starImg = mk(22,22); { const k = starImg.getContext('2d'); for (let y = 0; y < 22; y++) for (let x = 0; x < 22; x++) { const dx = x-10.5, dy = y-10.5, d = Math.hypot(dx,dy), q = 7+3.6*Math.cos(Math.atan2(dy,dx)*8); if (d < q) { k.fillStyle = d < 3 ? '#fffbe0' : d < 5.5 ? '#f7d050' : d < q-1.2 ? '#f0802c' : '#7a2010'; k.fillRect(x,y,1,1); } } }
+const hornImg = mk(22,22); { const k = hornImg.getContext('2d'); for (const [c,o] of [['#3a2410',1],['#e0a030',0]]) { k.fillStyle = c; for (let i = 0; i < 12; i++) { const h = 2+i*.6; k.fillRect(3+i-o,Math.round(11-h/2)-o,1+o*2,Math.round(h)+o*2); } } k.fillStyle = '#fff0a8'; for (let i = 2; i < 12; i++) k.fillRect(3+i,Math.round(11-(2+i*.6)/2)+1,1,1); k.fillStyle = '#a4f0d0'; k.fillRect(17,5,2,2); k.fillRect(19,3,2,2); k.fillRect(18,10,3,2); k.fillRect(17,15,2,2); k.fillRect(19,17,2,2); }
+const forkImg = mk(33,150); { const k = forkImg.getContext('2d'); for (const [c,o] of [['#2a3038',1],['#dfe8ee',0]]) { k.fillStyle = c; for (const i of [-12,-4,4,12]) k.fillRect(16+i-1-o,105-o,3+o*2,44+o); k.fillRect(3-o,99-o,27+o*2,8+o*2); k.fillRect(14-o,0,5+o*2,100); } }
+const MW = 480, MH = 288; const meadow = mk(MW,MH); {
+  const k = meadow.getContext('2d'), sky = ['#6fbfdc','#8fd0e4','#b0e0ea','#d2f0ee'];
+  for (let y = 0; y < 180; y++) for (let x = 0; x < MW; x++) { k.fillStyle = sky[Math.max(0,Math.min(3,Math.floor(y/45+bayer(x,y))))]; k.fillRect(x,y,1,1); }
+  const cloud = ['#a8d4e0','#d8eef0','#ffffff','#ffffff'];
+  solid(k,MW,MH,[[80,52,26,12],[104,44,22,16],[130,54,28,11]],cloud); solid(k,MW,MH,[[370,34,24,9],[394,28,18,12],[414,36,20,8]],cloud);
+  const leaf = ['#1d4a34','#2f6b41','#4c8750','#6fa85a','#9cc46c'], bush = []; for (let i = 0; i < 26; i++) bush.push([i*20-6+hash(i,3)*12,166-hash(i,4)*34,20+hash(i,5)*12,20+hash(i,6)*14]);
+  solid(k,MW,MH,bush,leaf,'#16382a',(x,y) => (hash(x>>1,y>>1)-.5)*.34);
+  for (let i = 0; i < 17; i++) { k.fillStyle = '#4b382c'; k.fillRect(i*30-1,146,12,44); k.fillStyle = '#b99a72'; k.fillRect(i*30,147,10,42); k.fillStyle = '#dcc49a'; k.fillRect(i*30,147,3,42); }
+  for (const y of [156,174]) { k.fillStyle = '#4b382c'; k.fillRect(0,y-1,MW,8); k.fillStyle = '#a5865f'; k.fillRect(0,y,MW,6); k.fillStyle = '#cdb087'; k.fillRect(0,y,MW,2); }
+  const gr = ['#3f7a45','#5a9a4e','#76b35a','#94c768']; for (let y = 184; y < MH; y++) for (let x = 0; x < MW; x++) { const t = hash(x>>1,y>>2)*2.2+(MH-y)/70+bayer(x,y); k.fillStyle = gr[Math.max(0,Math.min(3,Math.floor(t)))]; k.fillRect(x,y,1,1); }
+  for (let i = 0; i < 150; i++) { const x = hash(i,8)*MW, y = 186+hash(i,9)*98; k.fillStyle = i%2 ? '#2f6b41' : '#b4d97c'; k.fillRect(x|0,y|0,1,4); k.fillRect((x|0)+2,(y|0)+1,1,3); if (i%11 === 0) { k.fillStyle = i%2 ? '#fff' : '#f0d050'; k.fillRect(x|0,(y|0)-2,3,3); } }
+}
+let birdImg, deadImg;
+let who = { breed:'leghorn', seed:0 }, spooks = [];
+function dressBird() {
+  const B = BREEDS[who.breed], plume = r => zip(PLUME,[r[0],r[1],r[1],r[2],r[3],r[4]]);
+  birdImg = makeBird(false,who); deadImg = makeBird(true,who); portrait(birdImg); $('who').textContent = nameOf(who)+' is'; $('breed').textContent = BREEDS[who.breed].name+(who.breed === 'leghorn' ? '' : ': '+Sim.TRAITS[who.breed][0]); $('breed').title = Sim.TRAITS[who.breed][1];
+  dye = who.breed === 'leghorn' ? null : { plume:plume(B.w), alt:plume(B.alt || B.t || B.w), odd:B.odd || 0, skin:B.skin && zip(HIDE,B.skin) };
+  const skin = q => dye?.skin?.[q] || q; BITS[0] = who.breed === 'leghorn' ? ['#fffaf0','#e4d3c8','#b98f6a'] : [B.w[4],B.w[2],(B.alt || B.w)[1]]; BITS[1] = ['#f3aeb0','#dc8b96','#7d2447'].map(skin); COLS[0] = B.w[3]; COLS[1] = skin('#dc8b96'); thumbs.length = 0;
+  spooks = flock.last.map(q => { // half size, pale, with a bright rim so they read over any tissue
+    const b = mk(66,66), k = b.getContext('2d'); k.imageSmoothingEnabled = false; k.drawImage(makeBird(false,q),1,1,64,64); k.globalCompositeOperation = 'source-atop'; k.fillStyle = '#d8f8ff80'; k.fillRect(0,0,66,66);
+    const rim = mk(66,66), r = rim.getContext('2d'); for (const [x,y] of [[1,0],[-1,0],[0,1],[0,-1]]) r.drawImage(b,x,y); r.globalCompositeOperation = 'source-in'; r.fillStyle = '#a4f0ff'; r.fillRect(0,0,66,66); r.globalCompositeOperation = 'source-over'; r.drawImage(b,0,0); return rim; });
+}
+function portrait(img) { const k = $('mini').getContext('2d'); k.drawImage(meadow,300,120,80,80,0,0,80,80); k.drawImage(img,54,4,72,80,4,2,72,80); }
+const BX = 176, BY = 116;
+function drawMeadow(zoom, opts = {}) { // drawn at 480 by 288
+  const q = Math.max(cv.width/480,cv.height/270); ctx.save();
+{ const p = Math.max(0,Math.min(1,(zoom-1)/3)), fx = 228, fy = BY+74, oy = (cv.height-270*q)*.75; ctx.translate((cv.width-480*q)/2+(240*p+fx*(1-p))*q,oy*(1-p)+(cv.height/2)*p+(fy-9)*(1-p)*q); ctx.scale(zoom*q,zoom*q); ctx.translate(-fx,-fy); }
+  ctx.drawImage(meadow,0,0);
+  ctx.fillStyle = '#1d4a3488'; ctx.fillRect(BX+22,BY+118,76,5); ctx.fillRect(BX+32,BY+123,56,3);
+  const f = opts.fall ?? 0;
+  if (f <= 0) { const bob = Math.floor(performance.now()/600)%2; ctx.drawImage(birdImg,0,0,128,96,BX,BY+(zoom > 1 ? 0 : bob),128,96); ctx.drawImage(birdImg,0,96,128,32,BX,BY+96,128,32); }
+  else if (f < 1) { ctx.translate(BX+60,BY+120); ctx.rotate(-f*f*1.5); ctx.drawImage(deadImg,-60,-120); }
+  else { ctx.translate(BX,BY+136); ctx.scale(1,-1); ctx.drawImage(deadImg,0,0); }
+  ctx.restore();
+}
+
+// ---------------------------------------------------------------- small sprites, digits
+const vir = mk(11,11); { const k = vir.getContext('2d'); ['..o..o..o..','...oogoo...','o.oggggGo.o','.ogghhggGo.','.oghhgggGo.','oggggkgkGgo','.oggggggGo.','.ogggkkgGo.','o.oGggGGo.o','...ooooo...','..o..o..o..'].forEach((r,y) => [...r].forEach((ch,x) => { const q = {o:'#0f3a34',g:'#5fd8a0',G:'#2f9a78',h:'#d0ffe0',k:'#0f2a24'}[ch]; if (q) { k.fillStyle = q; k.fillRect(x,y,1,1); } })); }
+const chick = mk(17,17); { const k = chick.getContext('2d'); solid(k,17,17,[[7,10,6,5],[11,5.5,4,4]],['#a86a14','#e0a030','#f7d050','#fff0a8'],'#4a2a08'); k.fillStyle = '#e0702c'; k.fillRect(14,6,3,2); k.fillRect(5,15,1,2); k.fillRect(9,15,1,2); k.fillStyle = '#1c0f18'; k.fillRect(12,4,2,2); }
+const GLYPH = { 0:[7,5,5,5,7],1:[2,6,2,2,7],2:[7,1,7,4,7],3:[7,1,7,1,7],4:[5,5,7,1,1],5:[7,4,7,1,7],6:[7,4,7,5,7],7:[7,1,2,2,2],8:[7,5,7,5,7],9:[7,5,7,1,7],'+':[0,2,7,2,0],'.':[0,0,0,0,2],K:[5,5,6,5,5],M:[5,7,7,5,5],B:[6,5,6,5,6],T:[7,2,2,2,2] };
+function num(s,x,y,c) { for (const ch of s) { const G = GLYPH[ch]; if (G) for (let j = 0; j < G.length; j++) for (let i = 0; i < 3; i++) if (G[j]&(4>>i)) dot(x+i*2,y+j*2,2,2,c); x += 8; } }
+const fmt = n => { for (const [v,s] of [[1e12,'T'],[1e9,'B'],[1e6,'M'],[1e4,'K']]) if (n >= v) { const q = n/(s === 'K' ? 1e3 : v); return (q >= 100 ? Math.floor(q) : Math.floor(q*10)/10)+s; } return Math.floor(n).toLocaleString('en-US'); };
+
+// ---------------------------------------------------------------- sound
+let ac, soundOn = true, musicOn = true, lastPop = 0, streak = 0, noteAt = 0, noteI = 0;
+function tone(f0,f1,len,vol,type = 'square',when = 0) {
+  if (!ac) return; const o = ac.createOscillator(), a = ac.createGain(), t = ac.currentTime+when;
+  o.type = type; o.frequency.setValueAtTime(f0,t); o.frequency.exponentialRampToValueAtTime(f1,t+len); a.gain.setValueAtTime(vol,t); a.gain.exponentialRampToValueAtTime(.0001,t+len);
+  o.connect(a).connect(ac.destination); o.start(t); o.stop(t+len);
+}
+const sfx = (...a) => { if (soundOn) tone(...a); }, SCALE = [0,2,4,7,9,12,14,16,19,21,24];
+function popSound() { const now = performance.now(); if (now-lastPop < 42) return; streak = now-lastPop < 450 ? Math.min(streak+1,SCALE.length-1) : 0; lastPop = now; const f = 220*Math.pow(2,SCALE[streak]/12); sfx(f,f*1.7,.08,.06,'triangle'); }
+const TUNE = [0,7,12,15,14,12,7,10, 8,3,8,12,10,8,7,2], ROOT = [147,131,165,110,123,98,139,73];
+function music() { if (!ac || !musicOn || scene !== 'play' || g.phase !== 'play') return; if (ac.currentTime < noteAt) return; noteAt = ac.currentTime+.34; const f = ROOT[g.rows[Math.min(g.top,g.rows.length-1)].l]*Math.pow(2,TUNE[noteI%16]/12); tone(f*2,f*2,.5,.018,'triangle'); if (noteI%8 === 0) tone(f/2 < 40 ? f : f/2,f/2 < 40 ? f : f/2,1.4,.04,'triangle'); noteI++; }
+
+// ---------------------------------------------------------------- story
+const ROMAN = ['I','II','III','IV','V','VI','VII','VIII'];
+const MOOD = ['unbothered','a little chilly','mildly itchy','considering a snack','stretching a leg','slightly pale','standing at an angle','thinking about its life'];
+const OPEN = [
+  'Behold, the feathers. Strike one down, brave finger.',
+  'You have pierced the skin! Glowing goosebumps pay extra. Dig on, or finish your rows for a bonus.',
+  'The fat! Golden and volatile. When one bursts, its brothers suffer.',
+  'The muscle! Snap one fiber and the whole strand unravels.',
+  'You have struck a river. The blood flows on, as rivers do. Swim. Every fallen cell spurts into the ones below.',
+  'The bone scoffs at your finger. Crack it once and the cracks will spread.',
+  'The nerves. Every one that falls sends its last message to a friend.',
+  'The heart. Strike as it beats and your blows land threefold.',
+];
+const TALES = [ // k: cells slain. r: share of all rows finished.
+  { k:1, s:'The first cell falls. Somewhere, a bard clears their throat.' }, { k:12, s:'A dozen lie slain. The chicken has not noticed.' },
+  { k:200, s:'Songs shall be sung of this. Short ones.' }, { r:.13, s:'The skin will remember your name. It will not say it aloud.' },
+  { r:.2, s:'Elders speak of a finger that never tires.' }, { r:.27, s:'It is written: whoever enters the fat shall leave it shiny.' },
+  { r:.36, s:'This was the drumstick of prophecy.' }, { r:.44, s:'Rows upon rows have fallen. The chicken blinks, once.' },
+  { r:.51, s:'A white cell looks at you with something like respect.' }, { r:.57, s:'The tide turns red. It was already red.' },
+  { r:.65, s:'The bard has run out of rhymes for "chicken".' }, { r:.7, s:'You hear a distant clucking. It could be laughter.' },
+  { r:.77, s:'A memory passes through you: corn. So much corn.' }, { r:.83, s:'The chicken forgets what it was about to do.' },
+  { r:.89, s:'It beats for all chickens. It beats at you.' }, { r:.94, s:'Every legend you have heard was a rehearsal for this.' }, { r:.975, s:'The bard has stopped playing. The bard is watching.' } ];
+let hush = 0; const say = s => { const b = $('saga'); b.textContent = s; b.className = ''; clearTimeout(hush); hush = setTimeout(() => { b.className = 'old'; },Math.max(4000,s.length*85)); }; // steps aside once read
+
+// ---------------------------------------------------------------- state and events
+const KEY = 'kill-the-chicken-demo-3', load = () => { try { return JSON.parse(localStorage.getItem(KEY)); } catch { return null; } };
+const store = () => { try { if (scene === 'play') localStorage.setItem(KEY, JSON.stringify(Sim.pack(g))); } catch {} };
+// The flock outlives every chicken: wishes, wishbones, who has fallen, and who is next.
+const FLOCK = 'kill-the-chicken-flock-1', blank = () => ({ up:{}, bones:0, slain:0, seen:{}, last:[], time:0, now:{ breed:'leghorn', seed:0 }, eggs:[], crowned:false });
+function loadFlock() {
+  try { const f = JSON.parse(localStorage.getItem(FLOCK)); if (f) return { ...blank(), ...f }; } catch {}
+  const f = blank(), old = load()?.eggs || 0; // chickens finished before wishes existed still count
+  for (let i = 0; i < old; i++) { f.slain++; f.bones += Sim.haul(f.up); f.seen[f.now.breed] = (f.seen[f.now.breed]||0)+1; f.last = [f.now,...f.last].slice(0,3); f.now = hatch(f); } return f;
+}
+const keepFlock = () => { try { localStorage.setItem(FLOCK,JSON.stringify(flock)); } catch {} };
+function hatch(f) { // two eggs to pick from, new breeds first. The golden one comes alone, once every wish is granted. f.now is the picked one.
+  const seed = () => 1+Math.floor(Math.random()*1e6), golden = Sim.allWished(f) && !f.seen.golden, eggs = [];
+  if (golden) eggs.push({ breed:'golden', seed:1 });
+  else for (let i = 0; i < 2; i++) { const all = Object.keys(BREEDS).filter(b => b !== 'golden' && b !== 'leghorn' && b !== f.now.breed && b !== eggs[0]?.breed), novel = all.filter(b => !f.seen[b]), a = novel.length ? novel : all; eggs.push({ breed:a[Math.floor(Math.random()*a.length)], seed:seed() }); }
+  f.eggs = eggs; return eggs[0];
+}
+let flock = loadFlock();
+if (flock.slain && !load() && !flock.eggs.length) { const was = flock.now; hatch(flock); if (was.breed !== 'golden' && was.breed !== 'leghorn') { flock.eggs[0] = was; if (flock.eggs[1]?.breed === was.breed) flock.eggs.pop(); } flock.now = flock.eggs[0]; keepFlock(); } // a flock from before there were two eggs
+let g = Sim.create(null,Math.random,flock), scene = 'intro', clock = 0, band = null, toldTo = 0;
+const input = { x:W/2, y:H/2, down:false, over:false }; // over: the pointer is in the window
+let parts = [], rings = [], floats = [], rays = [], zaps = [], eggs = [], forks = [], grains = [], sweeps = [], shake = 0, flash = 0, lift = 0;
+let calm = matchMedia('(prefers-reduced-motion:reduce)').matches; try { const v = localStorage.getItem('kill-the-chicken-shake'); if (v) calm = v === 'off'; } catch {}
+let liftAt = 0; const jolt = v => { if (!calm) shake = Math.max(shake,v); };
+const BITS = [['#fffaf0','#e4d3c8','#b98f6a'],['#f3aeb0','#dc8b96','#7d2447'],['#fff0b8','#eec76a','#d19f43'],['#e07a72','#c94f50','#6b1720'],['#ee5f52','#cf3434','#98202b'],['#fbf5e4','#eee1cb','#b0263a'],['#fff0a8','#f2bf4c','#8a4a1c'],['#f0605a','#cf2f3f','#3f93a0']];
+function burst(x,y,n,l) { const b = BITS[l]; for (let i = 0; i < n && parts.length < 350; i++) { const a = Math.random()*6.28, s = 25+Math.random()*110, feather = l === 0; parts.push({ x:x+(Math.random()-.5)*14, y:y+(Math.random()-.5)*14, vx:Math.cos(a)*s, vy:Math.sin(a)*s, t:(feather?.7:.3)+Math.random()*.4, c:b[i%3], s:2+(i%3), g:0 }); } }
+let rowAt_ = 0;
+const ring = (x,y,r,c,t = .18) => { if (rings.length < 50) rings.push({x,y,r,c,t,m:t}); };
+const told = q => q.k ? g.killed >= q.k : g.top/g.rows.length >= q.r;
+function handle(events) {
+  let pops = 0, hits = 0; for (const e of events) if (e.type === 'pop') pops++;
+  for (const e of events) switch (e.type) {
+    case 'hit': if (hits++ < 12) burst(e.x,e.y,1,e.l); if (hits === 1) sfx(130,80,.05,.03); break;
+    case 'pop': burst(e.x,e.y,pops > 6 ? 3 : 7,e.c.l); popSound(); if (floats.length < 26) floats.push({ x:e.x-12, y:e.y-10, t:.7, s:'+'+fmt(e.n), big:e.gold }); break;
+    case 'swing': if (e.slam) { ring(e.x,e.y,e.r+14,'#f3ebd8',.25); sfx(120,45,.2,.14,'sawtooth'); } else if (e.big) { ring(e.x,e.y,34,'#f0d050',.25); sfx(500,1400,.09,.05); } else if (Math.hypot(e.x-input.x,e.y-input.y) > 24) ring(e.x,e.y,12,'#a4f0d0',.12); break;
+    case 'sheet': if (!calm && g.t-liftAt > 2) { lift = 1; liftAt = g.t; } if (soundOn) [0,7,12].forEach((n,i) => tone(196*2**(n/12),196*2**(n/12),.3,.05,'triangle',i*.07)); break;
+    case 'blast': ring(e.x,e.y,e.r,e.look === 'fat' ? '#fff0b8' : e.look === 'egg' ? '#f3ebd8' : '#a4f0d0',e.look === 'egg' ? .3 : .2); if (e.look === 'egg') { if (e.r > 100) jolt(1.5); sfx(160,40,.35,.12,'sawtooth'); for (let i = 0; i < 12 && parts.length < 350; i++) { const a = Math.random()*6.28, s = 60+Math.random()*150; parts.push({ x:e.x,y:e.y,vx:Math.cos(a)*s,vy:Math.sin(a)*s,t:.5,c:i%3 ? '#fffaf0' : '#f7b84c',s:3,g:0 }); } } break;
+    case 'crack': sfx(1800,300,.05,.04); break;
+    case 'boom': ring(e.x,e.y,e.r,['#fffbe0','#f7b84c','#f0702c'][e.n-1],.45); ring(e.x,e.y,e.r*.6,'#fff0a8',.3); if (e.n === 1) { jolt(2.5); sfx(220,30,.6,.2,'sawtooth'); } for (let i = 0; i < 26 && parts.length < 350; i++) { const a = Math.random()*6.28, v = 120+Math.random()*340; parts.push({ x:e.x, y:e.y, vx:Math.cos(a)*v, vy:Math.sin(a)*v, t:.6, c:['#fffbe0','#f7d050','#f0802c','#cf3434'][i%4], s:4, g:0 }); } break;
+    case 'stomp': ring(e.x,e.y,72,'#7fe0a0',.25); sfx(110,50,.12,.05,'sawtooth'); break;
+    case 'cast': floats.push({ x:e.x-40, y:e.y-30, t:1.1, s:NODES[e.k].name, big:true }); if (e.k === 'roll') sfx(90,60,1.2,.09,'sawtooth'); if (e.k === 'swarm') sfx(300,900,.4,.06,'sawtooth'); if (e.k === 'cry') { ring(e.x,e.y,160,'#a4f0d0',.5); [0,5,9].forEach((n,i) => soundOn && tone(392*2**(n/12),392*2**(n/12),.25,.06,'square',i*.1)); } break;
+    case 'gild': ring(e.x,e.y,60,'#f0d050',.6); if (soundOn) [0,7,12].forEach((n,i) => tone(784*2**(n/12),784*2**(n/12),.18,.04,'triangle',i*.09)); break;
+    case 'prize': { const t = Sim.PRIZES[e.k], sec = Math.round(e.n); ring(e.x,e.y,110,'#f0d050',.6); floats.push({ x:e.x-50, y:e.y-24, t:1.8, s:t+(e.k === 'jackpot' ? ' +'+fmt(e.n) : ''), big:true }); say(`Golden cell: ${{ dmg:`all damage is doubled for ${sec} seconds.`, glory:`everything pays triple for ${sec} seconds.`, party:`your helpers work three times as fast for ${sec} seconds.`, jackpot:`${fmt(e.n)} glory, all at once.`, eggs:'the sky opens, and it is full of eggs.', free:`you learn ${e.n} for free.`, ready:'every power is ready again.' }[e.k]}`); [0,4,7,12].forEach((n,i) => soundOn && tone(523*2**(n/12),523*2**(n/12),.25,.05,'square',i*.07)); refresh(); break; }
+    case 'zap': if (zaps.length < 12) { const pts = []; for (let i = 0; i <= 6; i++) pts.push([e.x+(e.x2-e.x)*i/6+(i%6 ? (Math.random()-.5)*16 : 0), e.y+(e.y2-e.y)*i/6+(i%6 ? (Math.random()-.5)*16 : 0)]); zaps.push({ pts, t:.16 }); } break;
+    case 'spurt': for (let i = 0; i < 8 && parts.length < 350; i++) { const a = i*.785, v = 60+Math.random()*50; parts.push({ x:e.x, y:e.y, vx:Math.cos(a)*v, vy:Math.sin(a)*v, t:.3, c:i%2 ? '#ee5f52' : '#98202b', s:3, g:0 }); } break;
+    case 'fork': forks.push({ ...e, t:.45 }); sfx(1500,200,.18,.06,'sawtooth'); break;
+    case 'salt': grains.push({ x:e.x, y:e.y, t:.35 }); break;
+    case 'row': sweeps.push({ y:e.y, t:.45 }); floats.push({ x:W/2-30, y:e.y-6, t:1.1, s:'+'+fmt(e.n), big:true }); if (performance.now()-rowAt_ > 90) { rowAt_ = performance.now(); sfx(392,392,.1,.05); if (soundOn) tone(587,587,.16,.05,'square',.07); } break;
+    case 'ray': rays.push({ y:e.y, h:e.h*2, t:.35 }); sfx(900,180,.35,.04,'sawtooth'); break;
+    case 'egg': eggs.push({ x:e.x, y:e.y, t:.6, k:e.size||1 }); break;
+    case 'beat': sfx(70,45,.16,.16,'sine'); if (soundOn) tone(60,40,.18,.12,'sine',.17); break;
+    case 'layer': band = { main:LAYERS[e.l].name, top:'Chapter '+ROMAN[e.l], t:3 }; say(OPEN[e.l]); jolt(2.5); [0,4,7,12].forEach((n,i) => soundOn && tone(262*2**(n/12),262*2**(n/12),.5,.05,'square',i*.14)); look(); store(); break;
+    case 'soften': say(`You are getting the hang of ${LAYERS[e.l].name.toLowerCase()}. Its cells now take far fewer blows, and soon only one.`); break;
+    case 'master': band = { main:LAYERS[e.l].name, top:'One hit, one kill', t:3 }; say(`You have mastered ${LAYERS[e.l].name.toLowerCase()}. From now on, every one of its cells falls to a single blow.`); jolt(2); [0,4,7,12,16].forEach((n,i) => soundOn && tone(330*2**(n/12),330*2**(n/12),.4,.05,'square',i*.08)); refresh(); break;
+    case 'learn': sfx(330,660,.1,.03); if (!$('tree').matches(':hover')) $('info').textContent = `Your squire bought ${NODES[e.k].name}. ${NODES[e.k].text}`; mastery(); refresh(); break;
+    case 'last': band = { top:'One remains', main:'The Last Cell', t:3, full:true }; say('Your powers fall silent. Here, at the end, there is only you, one cell, and one finger. Point at it.'); $('mood').textContent = 'looking at you'; shake = 0; look(); store(); break;
+    case 'end': finish(); break;
+  }
+  if (g.phase === 'play') while (toldTo < TALES.length && told(TALES[toldTo])) say(TALES[toldTo++].s);
+}
+let won = 0;
+function finish() { // the wishbones are safe the moment the last cell falls
+  scene = 'fall'; clock = 0; flash = calm ? 0 : .5; parts = []; rings = []; floats = []; zaps = []; cv.className = 'menu'; say(''); sfx(880,55,2.4,.1,'triangle');
+  won = Sim.haul(flock.up); flock.bones += won; flock.slain++; flock.time += g.t; flock.seen[who.breed] = (flock.seen[who.breed]||0)+1; flock.last = [who,...flock.last].slice(0,3); flock.now = hatch(flock); keepFlock(); try { localStorage.removeItem(KEY); } catch {}
+}
+function showEgg() {
+  const m = Math.floor(g.t/60), s = Math.floor(g.t%60), end = who.breed === 'golden', T = Math.round(flock.time/60);
+  $('end').innerHTML = end ? `<div>The Golden Chicken has fallen. The saga is complete: ${flock.slain} chickens in ${Math.floor(T/60)}h ${T%60}m.<br>The bard closes the book. The egg, of course, does not care.</div><button class="big" id="again">There is always an egg</button>`
+    : `<div>All two trillion cells, slain in ${m}m ${s}s.<br>The chicken leaves behind ${won} wishbones and an egg.</div><button class="big" id="again">Make a wish</button>`;
+  $('end').hidden = false; $('again').onclick = () => { fresh(); openNest(); };
+}
+
+// ---------------------------------------------------------------- drawing
+function cutCracks(A, c) { let x = c.hx-10, y = c.y-6; for (let i = 0; i < 9; i++) { for (const [u,v] of [[0,0],[1,0],[0,1],[1,1]]) { const p = Math.round(x)+u, q = Math.round(y)+v; if (p >= 0 && p < W && q >= 0 && q < H && A.own[q*W+p] === c.id) A.px[q*W+p] = abgr('#2a1518'); } x += 2.3; y += (hash(i,c.v*7+c.c)-.35)*5; } }
+// The whole pit is one picture. Each pixel looks down through the dead cells to the first living one, dimmed by depth and shadow.
+// Only small tiles around cells that changed are worked out again.
+const TILE = 16; let board, boardPx, TW, TH, stale, wet, OFF; // wet: tiles that show a moving stream
+// The frame: the pit plus every small square on top of it (eyes, sparks, numbers), written as plain pixels and shown in one go.
+let frameIm, fb, GH, gauge, gaugeT = 0;
+function buffers() { board = mk(W,H); boardPx = new Uint32Array(W*H); TW = W/TILE; TH = H/TILE; stale = new Uint8Array(TW*TH); wet = new Uint8Array(TW*TH); OFF = new Int16Array(H); frameIm = new ImageData(W,H); fb = new Uint32Array(frameIm.data.buffer); GH = H-20; gauge = mk(5,GH); gaugeT = 0; }
+buffers();
+function reshape(w, h) { // the window changed shape: the old picture stands in, stretched, until the painters catch up
+  const old = scene === 'play' && boardFor && g.phase === 'play' ? mk(w,h) : null; if (old) { const k = old.getContext('2d'); k.imageSmoothingEnabled = false; k.drawImage(cv,0,0,w,h); }
+  Sim.reshape(g,w,h); W = w; H = h; buffers(); era++; asked.clear(); for (const S of g.rows.sheets) S.art = S.job = null; snap = null; parts = []; rings = []; floats = []; rays = []; zaps = []; eggs = []; forks = []; grains = []; sweeps = []; boardFor = null;
+  if (old) { boardPx.set(new Uint32Array(old.getContext('2d').getImageData(0,0,w,h).data.buffer)); if (painter) boardFor = { key:null, b:-1 }; } order();
+}
+function dot(x, y, w, h, c) { let xe = x+w, ye = y+h; if (x < 0) x = 0; if (y < 0) y = 0; if (xe > W) xe = W; if (ye > H) ye = H; c = abgr(c); for (; y < ye; y++) for (let i = y*W+x, e = y*W+xe; i < e; i++) fb[i] = c; }
+function haze(x, y, w, h, c, q) { const xe = Math.min(W,x+w), ye = Math.min(H,y+h), k = abgr(c), r = (k&255)*q, v = (k>>8&255)*q, l = (k>>16&255)*q, u = 1-q; for (y = Math.max(0,y); y < ye; y++) for (let i = y*W+Math.max(0,x), e = y*W+xe; i < e; i++) { const p = fb[i]; fb[i] = 0xff000000|((p>>16&255)*u+l)<<16|((p>>8&255)*u+v)<<8|(p&255)*u+r; } }
+const showFrame = (x = 0, y = 0) => { if (scene === 'play') ctx.putImageData(frameIm,x,y); else { board.getContext('2d').putImageData(frameIm,0,0); ctx.drawImage(board,0,0); } };
+const DIM = Array.from({length:80},(_,d) => d ? Math.max(.16,.62*Math.pow(.86,d-1)) : 1); let boardFor = null;
+// Plasma (alpha 254) belongs to the river, not to a cell. You see past it to the round cells below, and it never casts a shadow.
+const solidAt = (A, x, y) => { if (A.flow && (x -= OFF[y]) < 0) x += W; const k = y*W+x; return A.size[A.own[k]] && A.px[k]>>>24 !== 254; };
+const GILT = GOLDEN.map(q => [1,3,5].map(i => parseInt(q.slice(i,i+2),16)));
+let flowAt = 0, river = false; // every sheet in sight flows: each row is painted once, at rest, and slid into place
+function paintTile(all, a, b, tx, ty) {
+  let seesFlow = 0; const T = all[a].art, rows = river ? all[a].rows : null, py = all[a].py;
+  for (let y = ty*TILE, ye = y+TILE; y < ye; y++) for (let x = tx*TILE, xe = x+TILE; x < xe; x++) {
+    let out = 0xff10090c, sea = 0;
+    { let u = x; if (T.flow && (u -= OFF[y]) < 0) u += W; const k = y*W+u, id = T.own[k]; if (T.size[id] === 1 && !T.glow[id] && !T.gild[id] && T.px[k]>>>24 !== 254) { boardPx[y*W+x] = T.px[k]|0xff000000; if (T.flow) seesFlow = 1; continue; } }
+    for (let z = a; z <= b; z++) {
+      const A = all[z].art; let u = x; if (A.flow) { seesFlow = 1; if ((u -= OFF[y]) < 0) u += W; }
+      let k = y*W+u; const id = A.own[k], q = A.size[id]; if (!q) { if (A.flow && A.px[k]>>>24 === 254) sea ||= A.px[k]; continue; }
+      if (q < 1) { const c = A.cells[id]; let sx, sy; // wounded cells shrink
+        if (A.flow) { let d = u-c.hx; d -= Math.round(d/W)*W; sx = Math.round(c.hx+d/q); sx = (sx+W)%W; sy = Math.round(c.y+(y-c.y)/q); }
+        else { const mx = (c.x0+c.x1)/2, my = (c.y0+c.y1)/2; sx = Math.round(mx+(x-mx)/q); sy = Math.round(my+(y-my)/q); if (sx < 0 || sx >= W) continue; }
+        if (sy < 0 || sy >= H) continue; k = sy*W+sx; if (A.own[k] !== id) continue; }
+      const p = A.px[k]; if (p>>>24 === 254) { sea ||= p; continue; } let f = DIM[z-a];
+      if (z > a) { const U = all[z-1].art, top = rows ? Math.ceil(Math.floor(y/py)*py) : 0; if (river) { const y2 = Math.max(top,y-2), y6 = Math.max(top,y-6), x2 = (x-2+W)%W, x5 = (x-5+W)%W; if (solidAt(U,x2,y2) || solidAt(T,x2,y2)) f *= .4; else if (solidAt(U,x5,y6) || solidAt(T,x5,y6)) f *= .68; }
+        else { const n = x > 1 && y > 1 ? 2 : 0, m = x > 4 && y > 5; if (solidAt(U,x-n,y-n) || solidAt(T,x-n,y-n)) f *= .4; else if (m ? solidAt(U,x-5,y-6) || solidAt(T,x-5,y-6) : solidAt(U,x,y) || solidAt(T,x,y)) f *= .68; } }
+      let r = p&255, h = p>>8&255, l = p>>16&255;
+      if (A.gild[id] && p>>>24 === 255) { const lum = (r*.35+h*.5+l*.15)/255+(((x+y-A.gild[id]*3)%33+33)%33 < 5 ? .4 : 0); [r,h,l] = GILT[Math.max(0,Math.min(6,Math.floor(lum*4.6+.6)))]; } // golden cells keep their pattern, recast in gold with a slanted shine
+      r *= f; h *= f; l *= f; const w = p>>>24 === 255 ? A.glow[id]/255 : 0; if (w) { r += (255-r)*w; h += (255-h)*w; l += (255-l)*w; }
+      out = 0xff000000|l<<16|h<<8|r; break;
+    }
+    if (sea && out === 0xff10090c) out = 0xff000000|((sea>>16&255)*.62)<<16|((sea>>8&255)*.62)<<8|(sea&255)*.62;
+    boardPx[y*W+x] = out;
+  }
+  wet[ty*TW+tx] = seesFlow;
+}
+const wash = (y0, y1) => { for (let y = y0>>4, e = Math.min(TH-1,y1>>4); y <= e; y++) for (let i = y*TW; i < (y+1)*TW; i++) if (wet[i]) stale[i] = 1; };
+function drawBody() {
+  const seen = ready(); if (!seen) { fb.set(boardPx); return; } const [a,b] = seen, all = g.rows.sheets, key = all[a], p = Math.max(0,.4-g.beat); let dirty = false;
+  const F = all.slice(a,b+1).find(S => S.flow); river = all[a].flow && all[b].flow;
+  if (boardFor?.key !== key || boardFor.b !== b) { const far = boardFor?.key !== key || F || late; boardFor = { key, b }; if (far) { stale.fill(1); dirty = true; } if (river) OFF.fill(0); else if (F) for (const R of F.rows) OFF.fill(R.off,Math.ceil(R.y-R.py/2),Math.min(H,Math.ceil(R.y+R.py/2))); }
+  if (F && !river) for (let i = 0; i < 4; i++) { const R = F.rows[flowAt++%F.rows.length], y0 = Math.ceil(R.y-R.py/2), y1 = Math.min(H,Math.ceil(R.y+R.py/2)); if (OFF[y0] === R.off) continue; OFF.fill(R.off,y0,y1); wash(y0,y1+6); dirty = true; } // the river moved: a few rows a frame where it meets still tissue
+  const pulse = 48+Math.round((Math.sin(g.t*3)+1)*2)*10; // slow and soft
+  for (let z = a; z <= b; z++) { const A = all[z].art; for (const c of A.cells) {
+    if (c.dead && !c.look) continue; const hot = g.t-c.aimT < .25, glow = c.dead ? 0 : c.ripe > g.t ? c.gold ? 0 : pulse : hot ? 40 : 0, gild = !c.dead && c.gold && c.ripe > g.t ? 1+Math.floor(g.t*6)%11 : 0, step = c.dead ? 0 : Math.max(1,Math.ceil(c.hp/c.max*4)), look = step+glow*16+gild*8192;
+    if (c.cracked && !c.cut) { cutCracks(A,c); c.cut = true; c.look = -1; }
+    if (look === c.look) continue; const hidden = c.look === -2 && !c.dead && !c.open && !A.flow; c.look = look; A.size[c.id] = step ? 1-.16*(1-step/4) : 0; A.glow[c.id] = glow; A.gild[c.id] = gild; if (hidden) continue; dirty = true;
+    if (A.flow) { if (!river) wash(Math.max(0,c.y-15),c.y+21); else for (let x = Math.floor((c.hx-62)/TILE); x <= (c.hx+68)/TILE; x++) for (let y = Math.max(0,c.y-15)>>4; y <= Math.min(TH-1,(c.y+16)>>4); y++) stale[y*TW+(x+TW)%TW] = 1; continue; }
+    for (let y = c.y0>>4, ye = Math.min(TH-1,(c.y1+6)>>4); y <= ye; y++) for (let x = c.x0>>4, xe = Math.min(TW-1,(c.x1+5)>>4); x <= xe; x++) stale[y*TW+x] = 1;
+  } }
+  if (dirty) { for (let i = 0; i < stale.length; i++) if (stale[i]) { stale[i] = 0; paintTile(all,a,b,i%TW,Math.floor(i/TW)); } }
+  if (river) for (const R of all[a].rows) for (let y = Math.ceil(R.y-R.py/2), e = Math.min(H,Math.ceil(R.y+R.py/2)), o = R.off; y < e; y++) { const k = y*W; fb.set(boardPx.subarray(k,k+W-o),k+o); if (o) fb.set(boardPx.subarray(k+W-o,k+W),k); }
+  else fb.set(boardPx);
+  if (all[a].l === 7 && p > .02) for (const [x,y,w,h] of [[0,0,W,4],[0,H-4,W,4],[0,4,4,H-8],[W-4,4,4,H-8]]) haze(x,y,w,h,'#ff5a50',p*1.6); // the edge glows on each heartbeat
+  for (const c of g.seen) { if (c.dead || c.z > b) continue;
+    if (c.ripe > g.t && c.gold) for (let i = 0; i < 4; i++) { const q = g.t*2+i*1.57; dot(Math.round(c.x+Math.cos(q)*15),Math.round(c.y+Math.sin(q)*13),3,3,'#f0d050'); }
+    if (c.burn > g.t) for (let i = 0; i < 2; i++) { const f = (g.t*1.6+i*.5+c.ph)%1; dot(Math.round(c.x-6+i*9),Math.round(c.y+4-f*14),3,3,f < .4 ? '#fff0a8' : f < .7 ? '#f7a03c' : '#cf3434'); }
+    if (c.v === 2 && c.l !== 5) { const q = c.z === a ? 1 : Math.max(.25,DIM[c.z-a]||0), ex = Math.round(c.x), ey = Math.round(c.y); peek(ex,ey,c.hp < c.max,q); if (all[c.z].flow && (ex < 12 || ex > W-12)) peek(ex < 12 ? ex+W : ex-W,ey,c.hp < c.max,q); } }
+}
+function peek(x, y, scared, q) { // a cell's eyes, dimmer the deeper it is
+  const dx = Math.max(-1,Math.min(1,Math.round((input.x-x)/20))), dy = Math.max(-1,Math.min(1,Math.round((input.y-y)/20))), put = q === 1 ? dot : (a,b,w,h,c) => haze(a,b,w,h,c,q);
+  put(x-7,y-5,6,7,'#1c0f18'); put(x+1,y-5,6,7,'#1c0f18'); put(x-6,y-4,4,5,'#ffffff'); put(x+2,y-4,4,5,'#ffffff'); put(x-5+dx,y-3+dy,2,2,'#1c0f18'); put(x+3+dx,y-3+dy,2,2,'#1c0f18'); if (scared) put(x-2,y+4,4,3,'#1c0f18');
+}
+const COLS = ['#f3e6d6','#dc8b96','#eec76a','#c94f50','#a3202c','#eee1cb','#c98f35','#cf2f3f'];
+function drawGauge(dt) { // every sheet at a glance: how deep you are and what is left
+  const all = g.rows.sheets, Y = z => Math.round(z/all.length*GH), x = W-9;
+  if ((gaugeT -= dt) <= 0) { gaugeT = .25; const k = gauge.getContext('2d'); k.fillStyle = VOID; k.fillRect(0,0,5,GH); for (const S of all) { const n = S.alive, m = S.size; if (!n) continue; k.fillStyle = S.l > g.deep ? '#2c3c42' : COLS[S.l]; k.fillRect(0,Y(S.z),Math.max(1,Math.round(5*n/m)),Math.max(1,Y(S.z+1)-Y(S.z)-1)); } }
+  ctx.fillStyle = VOID; ctx.fillRect(x-2,8,9,GH+4); ctx.drawImage(gauge,x,10); const a = 10+Y(Sim.topZ(g)), h = Math.max(3,10+Y(Math.min(all.length,g.low+1))-a); ctx.fillStyle = '#a4f0d0'; ctx.fillRect(x-4,a,2,h); ctx.fillRect(x-4,a,4,1); ctx.fillRect(x-4,a+h-1,4,1);
+}
+function eyes(x,y,scared,s = 1) {
+  const dx = Math.max(-1,Math.min(1,Math.round((input.x-x)/20)))*s, dy = Math.max(-1,Math.min(1,Math.round((input.y-y)/20)))*s;
+  ctx.fillStyle = '#1c0f18'; ctx.fillRect(x-7*s,y-5*s,6*s,7*s); ctx.fillRect(x+1*s,y-5*s,6*s,7*s); ctx.fillStyle = '#fff'; ctx.fillRect(x-6*s,y-4*s,4*s,5*s); ctx.fillRect(x+2*s,y-4*s,4*s,5*s);
+  ctx.fillStyle = '#1c0f18'; ctx.fillRect(x-5*s+dx,y-3*s+dy,2*s,2*s); ctx.fillRect(x+3*s+dx,y-3*s+dy,2*s,2*s); if (scared) ctx.fillRect(x-2*s,y+4*s,4*s,3*s);
+}
+let snap = null;
+function keep(a, dt) { let n = 0; for (const o of a) if ((o.t -= dt) > 0) a[n++] = o; a.length = n; } // drop what has expired, in place
+function drawBand(dt) {
+  if (!band) return; band.t -= dt; if (band.t <= 0) { band = null; return; }
+  const q = Math.min(1,(3-band.t)*5,band.t*5), full = band.full, y = full ? 166 : 45, h = Math.round((full ? 99 : 75)*q);
+  ctx.fillStyle = '#11181c'; ctx.fillRect(full ? 0 : (W-390)/2,y,full ? W : 390,h); ctx.fillStyle = '#f3ebd8'; ctx.fillRect(full ? 0 : (W-390)/2,y,full ? W : 390,1); ctx.fillRect(full ? 0 : (W-390)/2,y+h,full ? W : 390,1);
+  if (q < 1) return; ctx.textAlign = 'center'; ctx.font = '24px "Jersey 10",monospace'; ctx.fillText(band.top,W/2,y+24); ctx.font = (full ? 63 : 48)+'px "Jersey 10",monospace'; ctx.fillStyle = '#f0d050'; ctx.fillText(band.main,W/2,y+(full ? 78 : 62));
+}
+function reticle() { // a pixel circle, exactly as wide as your strikes reach. It turns gold at full sweep (Wild Thing)
+  const r = Math.round(Sim.reachOf(g))+(input.over ? -2 : 0), x = Math.round(input.x), y = Math.round(input.y);
+  for (const [c,o] of [['#0b1114',1],[g.rush > .6 ? '#f0d050' : '#a4f0d0',0]]) { ctx.fillStyle = c; for (let i = 0, j = r; i <= j; i++) { while (i*i+j*j > r*r+r*.5) j--; for (const [u,v] of [[i,j],[j,i]]) for (const a of [-u,u]) for (const b of [-v,v]) ctx.fillRect(x+a+o,y+b+o,2,2); } }
+  ctx.fillStyle = '#fff'; ctx.fillRect(x-1,y-1,3,3);
+}
+const lastImg = paintFree(180,(dx,dy,x,y) => { const an = Math.atan2(dy,dx), d = Math.hypot(dx,dy), r = 81+Math.sin(an*3)*4; if (d > r) return null; if (d > r-3) return '#5c1f33'; const t = lit(dx,dy,90)+bayer(x,y)*.35; return d > r-7 && t > .2 ? '#ffd3cb' : t > .4 ? '#f3aeb0' : t > -.4 ? '#dc8b96' : '#ba636f'; });
+function draw(dt) {
+  { const big = scene === 'play' || scene === 'zoom', w = big ? W : MW, h = big ? H : 270; if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; fit(); } const on = scene === 'play' || scene === 'zoom' && clock > 2.5; if (document.body.classList.contains('playing') !== on) { document.body.classList.toggle('playing',on); fit(); } }
+  ctx.setTransform(1,0,0,1,0,0); ctx.globalAlpha = 1; ctx.imageSmoothingEnabled = false; clock += dt;
+  if (scene === 'intro') { drawMeadow(1); return; }
+  if (scene === 'zoom') {
+    const p = Math.min(1,clock/3), z = Math.pow(45,p*p); drawMeadow(z);
+    if (p > .5) { const q = (p-.5)*2; ctx.setTransform(1,0,0,1,0,0); ctx.globalAlpha = Math.min(1,q*1.5); const s = 1+Math.pow(1-q,2)*2; ctx.translate(W/2,H/2); ctx.scale(s,s); ctx.translate(-W/2,-H/2); const a = ctx.globalAlpha; if (a >= 1) { drawBody(); showFrame(); } else { snap ||= (() => { const m = mk(W,H); ctx.save(); ctx.setTransform(1,0,0,1,0,0); ctx.globalAlpha = 1; const was = mk(W,H); was.getContext('2d').drawImage(cv,0,0); drawBody(); showFrame(); m.getContext('2d').drawImage(cv,0,0); ctx.drawImage(was,0,0); ctx.restore(); return m; })(); ctx.drawImage(snap,0,0); } ctx.setTransform(1,0,0,1,0,0); ctx.globalAlpha = 1; }
+    if (clock > 2.5) roofing();
+    if (p >= 1) { scene = 'play'; cv.className = ''; band = { top:'Chapter '+ROMAN[g.deep], main:LAYERS[g.deep].name, t:3 }; say(OPEN[g.deep]); look(); }
+    return;
+  }
+  if (scene === 'fall') {
+    if (clock < 3) { const z = 1+44*Math.pow(1-clock/3,4); drawMeadow(z); } else drawMeadow(1,{ fall:Math.max(0,(clock-4.4)/.7) });
+    if (clock > 4.4 && !finish.a) { finish.a = 1; say('The chicken considers all that has happened. Then, at last, it notices.'); }
+    if (clock > 5.1 && !finish.b) { finish.b = 1; $('mood').textContent = 'no more'; portrait(deadImg); sfx(120,40,.4,.2,'sawtooth'); say('And so it fell. The bard packs up their lute.'); }
+    if (clock > 8) { const q = Math.min(1,(clock-8)*2), wob = Math.floor(clock*6)%14 < 4 ? (Math.floor(clock*12)%2 ? 2 : -2) : 0; ctx.drawImage(eggImg,330+wob,Math.round(203-(1-q)*60)); if (!finish.c) { finish.c = 1; sfx(400,900,.25,.08,'triangle'); say('But legends have a way of laying eggs.'); showEgg(); } }
+    if (flash > 0) { flash -= dt*.7; ctx.globalAlpha = Math.max(0,flash); ctx.fillStyle = '#f3ebd8'; ctx.fillRect(0,0,W,H); ctx.globalAlpha = 1; }
+    return;
+  }
+  if (g.phase !== 'play') {
+    ctx.fillStyle = '#0b1114'; ctx.fillRect(0,0,W,H); const s = Math.round(180*(1+Math.sin(g.t*2.5)*.025)); ctx.drawImage(lastImg,Math.round(W/2-s/2),Math.round(H/2-s/2),s,s); eyes(W/2,H/2,true,6); roofing(); drawBand(dt); reticle(); return;
+  }
+  let sx = 0, sy = 0; if (shake > .3) { sx = Math.round(Math.sin(clock*55)*shake*.7); sy = Math.round(Math.cos(clock*43)*shake*.5); } shake *= Math.pow(.01,dt);
+  lift = Math.max(0,lift-dt*2.5); drawBody();
+  keep(parts,dt); for (const p of parts) { p.x += p.vx*dt; p.y += p.vy*dt; p.vx *= 1-dt*3; p.vy *= 1-dt*3; dot(Math.round(p.x),Math.round(p.y),p.s,p.s,p.c); }
+  keep(rings,dt); for (const r of rings) { const q = 1-r.t/r.m, n = Math.max(12,Math.round(r.r*.7)), w = q > .6 ? 2 : 3, d = r.r*(.6+.4*q); for (let i = 0; i < n; i++) { const a = i/n*6.283; dot(Math.round(r.x+Math.cos(a)*d),Math.round(r.y+Math.sin(a)*d),w,w,r.c); } }
+  keep(zaps,dt); for (const z of zaps) for (let i = 0; i < 6; i++) { const [a,b] = z.pts[i], [c,d] = z.pts[i+1], n = Math.ceil(Math.max(Math.abs(c-a),Math.abs(d-b))/2); for (let j = 0; j < n; j++) dot(Math.round(a+(c-a)*j/n),Math.round(b+(d-b)*j/n),2,2,i%2 ? '#d8fbff' : '#8fe0f0'); }
+  keep(grains,dt); for (const q of grains) { const w = Math.round(3+q.t*14); dot(Math.round(q.x-w/2),Math.round(q.y-w/2),w,w,'#fbf5e4'); }
+  keep(sweeps,dt); for (const q of sweeps) { const f = 1-q.t/.45, w = Math.round(W/2*Math.min(1,f*1.8)); haze(Math.round(W/2-w),Math.round(q.y),w*2,f < .5 ? 2 : 1,'#fff0a8',.6); }
+  keep(rays,dt); for (const r of rays) { const h = Math.round(r.h*r.t/.35), y = Math.round(r.y-h/2); haze(0,y,W,h,'#f0d050',.22*r.t/.35); haze(0,y,W,1,'#fff0a8',.7); haze(0,y+h,W,1,'#fff0a8',.7); }
+  keep(floats,dt); for (const f of floats) { f.y -= 26*dt; const x = Math.round(f.x), y = Math.round(f.y); num(f.s,x+2,y+2,'#0b1114'); num(f.s,x,y,f.big ? '#a4f0d0' : '#fffbe0'); }
+  showFrame(sx,sy); roofing(); if (lift > .02) { ctx.fillStyle = `rgba(12,9,16,${lift*.16})`; ctx.fillRect(0,0,W,H); } // a finished sheet lets the light in slowly
+  ctx.save(); ctx.translate(sx,sy);
+  for (const w of g.worms) for (let i = Math.min(9,Math.floor(w.trail.length/3)-1); i >= 0; i--) { const [wx,wy] = w.trail[i*3], q = i ? 9-i*.4 : 11, x = Math.round(wx-q/2), y = Math.round(wy-q/2), z = Math.round(q); ctx.fillStyle = '#5c1f33'; ctx.fillRect(x-1,y-1,z+2,z+2); ctx.fillStyle = i%2 ? '#e58aa0' : '#f7b3bd'; ctx.fillRect(x,y,z,z); if (!i) { ctx.fillStyle = '#f0d050'; for (const j of [0,4,8]) ctx.fillRect(x+j,y-5,2,4); ctx.fillRect(x,y-3,10,3); ctx.fillStyle = '#1c0f18'; ctx.fillRect(x+(w.dir > 0 ? 7 : 2),y+3,2,3); } }
+  for (const o of g.rolls) { const w = o.r*2, h = w*1.18; ctx.save(); ctx.translate(Math.round(o.x),Math.round(o.y)); ctx.fillStyle = '#0006'; ctx.fillRect(-o.r*.7,o.r*.9,o.r*1.4,8); ctx.rotate(Math.round(o.x/o.r*4)/4); ctx.drawImage(eggImg,-w/2,-h/2,w,h); ctx.restore(); }
+  for (const v of g.helpers) if (v.kind === 'king') { const hop = Math.max(0,1-(g.t-(v.peck ?? -9))*4), q = Math.round(44+hop*14), X = Math.round(v.x), Y = Math.round(v.y+Math.sin(g.t*5)*3); ctx.drawImage(vir,X-q/2,Y-q/2,q,q); ctx.fillStyle = '#5a3208'; ctx.fillRect(X-13,Y-q/2-9,26,12); ctx.fillStyle = '#f0d050'; ctx.fillRect(X-12,Y-q/2-4,24,6); for (const i of [-12,-3,7]) ctx.fillRect(X+i,Y-q/2-10,5,7); ctx.fillStyle = '#cf3434'; ctx.fillRect(X-2,Y-q/2-3,4,4); }
+    else if (v.kind === 'virus') { ctx.globalAlpha = v.life && v.life < 2 ? .5 : 1; ctx.drawImage(vir,Math.round(v.x-8+Math.sin(g.t*9+v.x)),Math.round(v.y-8),16,16); ctx.globalAlpha = 1; }
+    else { const dip = g.t-(v.peck ?? -9) < .12 ? 4 : 0; ctx.save(); ctx.translate(Math.round(v.x),Math.round(v.y+dip)); if (v.dir < 0) ctx.scale(-1,1); ctx.drawImage(chick,-8,-9); ctx.restore(); }
+  g.ghosts.forEach((h,i) => { const m = spooks[i%spooks.length]; if (!m) return; ctx.save(); ctx.globalAlpha = .8+Math.sin(g.t*3+i)*.1; ctx.translate(Math.round(h.x),Math.round(h.y+Math.sin(g.t*2.4+i*2)*4)); if (h.dir < 0) ctx.scale(-1,1); if (g.t-(h.peck ?? -9) < .12) ctx.rotate(.25); ctx.drawImage(m,-33,-38); ctx.restore(); });
+  if (g.up.orbit) for (const o of Sim.orbiters(g,input.x,input.y)) { ctx.save(); ctx.translate(Math.round(o.x),Math.round(o.y)); ctx.rotate(Math.round((o.a*3)/.39)*.39); ctx.drawImage(drum,-12,-7); ctx.restore(); }
+  eggs = eggs.filter(e => (e.t -= dt) > 0); for (const e of eggs) { const q = (1+e.t*3.5)*e.k*1.5, w = Math.round(34*q), h = Math.round(40*q); ctx.globalAlpha = .4; ctx.fillStyle = '#000'; const v = Math.round(44*(1-e.t)); ctx.fillRect(Math.round(e.x-v/2),Math.round(e.y-v/2),v,v); ctx.globalAlpha = Math.min(1,1.25-e.t*1.4); ctx.drawImage(eggImg,Math.round(e.x-w/2),Math.round(e.y-h/2),w,h); ctx.globalAlpha = 1; }
+  forks = forks.filter(f => (f.t -= dt) > 0); for (const f of forks) { const q = 1.5+Math.max(0,f.t-.33)*14, w = Math.round(33*q), h = Math.round(150*q); ctx.globalAlpha = f.t < .12 ? f.t/.12 : 1; ctx.drawImage(forkImg,Math.round(f.x-w/2),Math.round(f.y+10-h),w,h); ctx.globalAlpha = 1; }
+  ctx.restore(); ctx.setTransform(1,0,0,1,0,0); drawGauge(dt); drawBand(dt); reticle();
+}
+
+// ---------------------------------------------------------------- side panel
+const tree = $('tree'), els = {}, px = n => n.x*108, py = n => n.y*74, tabEls = {}; let tab = 'finger';
+tree.innerHTML = '<svg></svg>';
+for (const k in TABS) { const b = document.createElement('button'); b.textContent = TABS[k]; b.setAttribute('role','tab'); b.onclick = () => { tab = k; refresh(); $('info').textContent = HINT; }; $('tabs').append(b); tabEls[k] = b; }
+for (const k in NODES) { const n = NODES[k], b = document.createElement('button'); b.className = 'node'; b.style.left = px(n)+'px'; b.style.top = py(n)+'px'; b.hidden = true; b.onclick = () => { if (Sim.buy(g,k)) { sfx(330,660,.12,.07); refresh(); mastery(); if (docks[k] && g.up[k] === 1) say(`${NODES[k].name} is yours. ${'Press '+docks[k].key}, or tap its button below.`); } info(k); }; b.onmouseenter = b.onfocus = () => info(k); tree.append(b); els[k] = b; }
+function mastery() { if (g.bought === Sim.RANKS) { say('Every power is yours. There is nothing left to learn. Only chicken.'); [0,4,7,12,16].forEach((n,i) => soundOn && tone(262*2**(n/12),262*2**(n/12),.5,.05,'square',i*.12)); } }
+const HINT = 'Every upgrade you buy also makes all damage a little stronger. Buying one never changes the price of another. Number keys switch tabs.';
+const info = k => { const n = NODES[k]; $('info').textContent = n.text+(n.max > 1 ? ` Rank ${g.up[k]} of ${n.max}.` : ''); };
+const strata = LAYERS.map(() => { const d = document.createElement('div'), f = document.createElement('i'), c = mk(36,36), s = document.createElement('span'); d.className = 'seg'; const u = document.createElement('u'); d.append(f,u,c,s); $('strata').append(d); return { d, f, u, c, s }; });
+function thumb(l) { const c = mk(36,36), L = LAYERS[l], S = g.rows.sheets[g.rows[L.from].z+(L.sheets>>1)], im = new ImageData(36,36), px = new Uint32Array(im.data.buffer); for (let y = 0; y < 36; y++) paintLine(S,100+y,100,136,px,null,y*36); c.getContext('2d').putImageData(im,0,0); return c; }
+const thumbs = [];
+function look() { // layer thumbnails and mood
+  LAYERS.forEach((L,i) => { const { c, d } = strata[i], k = c.getContext('2d'); d.title = i <= g.deep ? L.name : 'Unknown'; k.clearRect(0,0,36,36);
+    if (i > g.deep) { k.fillStyle = '#2c3c42'; for (const [x,y,w,h] of [[13,9,10,3],[21,12,3,6],[16,17,6,3],[16,20,3,4],[16,27,3,3]]) k.fillRect(x,y,w,h); } else k.drawImage(thumbs[i] ||= thumb(i),0,0); });
+  if (g.phase === 'play') $('mood').textContent = MOOD[g.deep];
+}
+function refresh() {
+  let lines = '', later = 0, nextL = 9;
+  const here = g.rows[Math.min(g.top,g.rows.length-1)].l;
+  LAYERS.forEach((L,i) => { const { d, f, u, s } = strata[i], now = i === here && g.phase === 'play'; const own = i <= g.deep && Sim.mastered(g,i); const soft = i !== here || g.phase !== 'play' ? 0 : Sim.bitten(g,i); if (soft) d.title = own ? L.name+', mastered: one hit fells every cell' : `${L.name}: each strike takes about ${Math.max(1,Math.round(soft*100))}% of a cell's health. The gold line fills until one hit is enough`; let a = 0; for (let z = g.rows[L.from].z, e = z+L.sheets; z < e; z++) a += g.rows.sheets[z].alive/g.rows.sheets[z].size; const part = 1-a/L.sheets, pct = Math.min(99,Math.floor(part*100))+'%', q = i > g.deep ? '' : !a ? '' : now ? `${L.name} ${pct}` : pct, w = i > g.deep ? '0%' : (a ? part*100 : 100).toFixed(1)+'%', k = `seg${now ? ' now' : ''}${own && a ? ' own' : ''}${a ? '' : ' done'}`; if (s.textContent !== q) s.textContent = q; if (f.style.width !== w) f.style.width = w; { const v = now ? Math.round(soft*100)+'%' : '0%'; if (u.style.width !== v) u.style.width = v; } if (d.className !== k) d.className = k; });
+  const know = g.bought ? `${g.bought} of ${Sim.RANKS} upgrades` : ''; if ($('mastery').textContent !== know) $('mastery').textContent = know;
+  { const b = $('squire'), q = `Squire buys upgrades: ${g.auto ? 'on' : 'off'}`; b.hidden = !g.w.squire; if (b.textContent !== q) { b.textContent = q; b.setAttribute('aria-pressed',g.auto); } }
+  const can = {}, seen = {}; let ready = 0;
+  for (const k in NODES) {
+    const n = NODES[k], b = els[k], vis = Sim.visible(g,k), max = g.up[k] >= n.max, mine = n.tab === tab; if (vis) seen[n.tab] = 1; if (g.phase === 'play' && Sim.canBuy(g,k)) { can[n.tab] = 1; ready++; }
+    if (mine && !vis && n.layer > g.deep+g.w.map) { if (n.layer < nextL) { nextL = n.layer; later = 0; } if (n.layer === nextL) later++; }
+    if (vis && !b.known) { b.known = true; b.classList.add('new'); } b.hidden = !vis || !mine; if (b.hidden) { if (!mine && b.known) b.classList.remove('new'); continue; }
+    b.classList.toggle('can',g.phase === 'play' && Sim.canBuy(g,k)); b.classList.toggle('max',max);
+    const label = `${n.name}<span>${max ? 'Mastered' : fmt(Sim.cost(g,k))}</span>`; if (b.dataset.l !== label) { b.innerHTML = label; b.dataset.l = label; }
+    if (n.parent) { const p = NODES[n.parent]; lines += `<line x1="${px(p)+50}" y1="${py(p)+32}" x2="${px(n)+50}" y2="${py(n)+32}" stroke="#3d7a68" stroke-width="4"/>`; }
+  }
+  for (const k in TABS) { const b = tabEls[k]; b.hidden = !seen[k]; b.classList.toggle('can',!!can[k]); b.setAttribute('aria-selected',k === tab); }
+  nextL -= g.w.map; const all = Object.values(g.tally).reduce((a,b) => a+b,0), share = k => all > 5 ? Math.round(g.tally[k]/all*100) : 0, more = (tab === 'help' && g.helpers.length ? `Lately your helpers land ${share('help')}% of the kills. ` : tab === 'power' && share('power') ? `Lately your powers land ${share('power')}% of the kills. ` : '')+(later ? `Dig to ${nextL === g.deep+1 ? 'the next layer' : 'layer '+ROMAN[nextL]} to discover ${later} more here.` : ''); if ($('more').textContent !== more) $('more').textContent = more; gear();
+  { const b = $('shopgo'), t = ready ? `Upgrades (${ready})` : 'Upgrades'; if (b.textContent !== t) b.textContent = t; b.classList.toggle('can',ready > 0); }
+  const svg = tree.firstChild; if (svg.dataset.l !== lines) { svg.innerHTML = lines; svg.dataset.l = lines; }
+  const left = Sim.TOTAL-g.killed; $('count').textContent = left.toLocaleString('en-US'); $('countlabel').textContent = left === 1 ? 'cell of chicken remains' : 'cells of chicken remain'; $('purse').textContent = fmt(g.glory);
+}
+const DOCK = { boom:['Q',starImg], roll:['W',eggImg], swarm:['E',vir], cry:['R',hornImg] }, docks = {};
+function fire(k, at = input) { if (scene !== 'play') return; if (!Sim.cast(g,k,at.x,at.y) && g.up[k]) sfx(140,110,.08,.04); }
+for (const k in DOCK) { const b = document.createElement('button'), c = mk(44,44), i = document.createElement('i'), s = document.createElement('span'), [key,im] = DOCK[k], q = Math.min(44/im.width,44/im.height); const x = c.getContext('2d'); x.imageSmoothingEnabled = false; x.drawImage(im,(44-im.width*q)/2,(44-im.height*q)/2,im.width*q,im.height*q); b.className = 'pow'; b.hidden = true; b.title = `${NODES[k].name} (${key})`; b.setAttribute('aria-label',NODES[k].name); b.append(c,i,s); b.onclick = () => fire(k); $('dock').append(b); docks[k] = { b, i, s, key }; }
+$('dock').onpointermove = e => { aim(e); input.over = true; }; // cells behind the buttons can still be pointed at
+const BUFFS = { dmg:'Double damage', glory:'Triple glory', party:'Helper party', cry:'Battle Cry', frenzy:'Feeding Frenzy' }, chips = {}; for (const k in BUFFS) { const d = document.createElement('div'); d.className = 'buff'; d.hidden = true; d.innerHTML = `<i></i><span>${BUFFS[k]}</span>`; $('buffs').append(d); chips[k] = { d, i:d.firstChild, top:1 }; }
+function gear() { // the power buttons and whatever is boosting you
+  let any = false; for (const k in docks) { const { b, i, s, key } = docks[k], on = g.up[k] > 0 && g.phase === 'play', left = Math.max(0,g.pcd[k]||0); any ||= on; if (b.hidden === on) b.hidden = !on; if (!on) continue; const t = left > 0 ? Math.ceil(left)+'' : key, h = (left/Sim.recover(g,k)*100).toFixed(0)+'%'; if (s.textContent !== t) s.textContent = t; if (i.style.height !== h) i.style.height = h; b.classList.toggle('wait',left > 0); }
+  document.body.classList.toggle('armed',any);
+  for (const k in chips) { const c = chips[k], t = g.phase === 'play' ? g.buff[k] : 0; if (c.d.hidden !== !(t > 0)) { c.d.hidden = !(t > 0); c.top = t; } if (t > 0) { c.top = Math.max(c.top,t); c.i.style.width = (t/c.top*100).toFixed(0)+'%'; } }
+}
+function shop(open) { $('side').hidden = !open; $('shopgo').setAttribute('aria-expanded',open); document.body.classList.toggle('shop',open); if (open) menu(false); fit(); }
+function menu(open) { $('menu').hidden = !open; $('menugo').setAttribute('aria-expanded',open); if (open) $('t-full').focus(); }
+const whole = () => { try { (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen())?.catch?.(() => {}); } catch {} };
+
+// ---------------------------------------------------------------- wishes, between chickens
+const {WISHES} = Sim, wishEls = {}, wx = q => q.x*196, wy = q => q.y*86, some = (n,w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+const wishInfo = k => { const q = WISHES[k], n = flock.up[k]||0; $('wishinfo').textContent = q.text+(q.max > 1 ? ' Each rank adds to the last.' : '')+(q.parent && !flock.up[q.parent] ? ` Needs ${WISHES[q.parent].name} first.` : n < q.max && flock.bones < q.cost ? ' Not enough wishbones yet.' : ''); };
+for (const k in WISHES) { const q = WISHES[k], b = document.createElement('button'); b.className = 'node'; b.style.left = wx(q)+'px'; b.style.top = wy(q)+'px'; b.onmouseenter = b.onfocus = () => wishInfo(k); b.onclick = () => { if (Sim.wish(flock,k)) { if (Sim.allWished(flock) && !flock.seen.golden) { flock.now = hatch(flock); say('Every wish is granted. Something golden is stirring.'); } keepFlock(); [0,7,12].forEach((n,i) => sfx(330*2**(n/12),330*2**(n/12),.2,.05,'square',i*.07)); drawNest(); } wishInfo(k); }; $('wishes').append(b); wishEls[k] = b; }
+function eggArt(q) { // an egg in the colors of whoever is inside
+  const B = BREEDS[q.breed], w = B.w, spot = (B.alt || B.t || B.n || [w[1]])[1] || w[1], c = mk(26,32), k = c.getContext('2d');
+  for (let y = 0; y < 32; y++) for (let x = 0; x < 26; x++) { const dx = x-12.5, dy = y-18, ry = dy < 0 ? 17 : 13, rx = 11.5, d = dx*dx/rx/rx+dy*dy/ry/ry; if (d > 1) continue; const t = -(dx*.7+dy)/26-d*.25+.62+bayer(x,y)*.22;
+    k.fillStyle = d > .84 ? '#2a1a24' : hash((x>>1)+q.seed%97,(y>>1)*3) > .9 ? spot : w[Math.max(1,Math.min(4,Math.floor(t*4.4)+1))]; k.fillRect(x,y,1,1); }
+  return c;
+}
+function drawEggs() { // only between chickens: once a chicken is begun, it is the chicken
+  const all = flock.eggs || [], open = !load() && flock.slain > 0 && all.length > 0; $('clutch').hidden = !open; if (!open) return;
+  $('clutchhead').textContent = all.length > 1 ? 'Two eggs. Pick your next chicken.' : 'One egg. It is glowing.'; $('eggs').innerHTML = '';
+  all.forEach((q,i) => { const b = document.createElement('button'), d = document.createElement('div'), [name,text] = Sim.TRAITS[q.breed]; b.className = 'egg'; b.setAttribute('aria-pressed',flock.now.breed === q.breed); d.innerHTML = `<b>${name}</b><small>${nameOf(q)}, ${BREEDS[q.breed].name}</small>${text}`; b.append(eggArt(q),d);
+    b.onclick = () => { flock.now = q; keepFlock(); sfx(520,780,.12,.05); drawEggs(); $('eggs').children[i].focus(); }; $('eggs').append(b); });
+}
+function drawNest() {
+  drawEggs();
+  let lines = ''; $('bones').textContent = some(flock.bones,'wishbone'); const done = Sim.allWished(flock);
+  $('nesttext').textContent = done ? flock.seen.golden ? 'Every wish is granted. The rest is just chicken.' : 'Every wish is granted. The next egg is glowing.' : 'Wishes last forever, and their prices never change. Spend now or save for later.';
+  for (const k in WISHES) { const q = WISHES[k], b = wishEls[k], n = flock.up[k]||0, shut = q.parent && !flock.up[q.parent]; b.classList.toggle('can',Sim.canWish(flock,k)); b.classList.toggle('max',n >= q.max); b.classList.toggle('shut',!!shut);
+    b.innerHTML = `${q.name}<span>${n >= q.max ? 'Granted' : `${n} of ${q.max}, costs ${q.cost}`}</span>`;
+    if (q.parent) { const p = WISHES[q.parent]; lines += `<line x1="${wx(p)+86}" y1="${wy(p)+34}" x2="${wx(q)+86}" y2="${wy(q)+34}" stroke="${shut ? '#2c3c42' : '#3d7a68'}" stroke-width="4"/>`; } }
+  $('wishes').firstChild.innerHTML = lines; $('next').textContent = load() ? 'Back' : done && !flock.seen.golden ? 'Face the Golden Chicken' : 'Meet the next chicken';
+}
+function openNest() {
+  drawNest(); $('wishinfo').textContent = 'Point at a wish to see what it does.'; $('nest').hidden = false; $('nest').scrollTop = 0;
+  const ids = Object.keys(BREEDS), met = ids.filter(b => flock.seen[b]); $('flockhead').textContent = `${some(flock.slain,'chicken')} slain, ${met.length} of ${ids.length} breeds`; $('album').innerHTML = '';
+  for (const b of ids) { const c = mk(72,72), k = c.getContext('2d'), n = flock.seen[b]; k.drawImage(makeBird(!!n,{ breed:b, seed:0 }),-56,-3); if (!n) { k.globalCompositeOperation = 'source-in'; k.fillStyle = '#2c3c42'; k.fillRect(0,0,72,72); } c.title = n ? `${BREEDS[b].name} (${Sim.TRAITS[b][0]}), slain ${n === 1 ? 'once' : n+' times'}` : 'Not met yet'; c.setAttribute('role','img'); c.setAttribute('aria-label',c.title); $('album').append(c); }
+}
+$('nestgo').onclick = () => { wake(); openNest(); };
+$('next').onclick = () => { $('nest').hidden = true; fresh(); $('start').focus(); };
+
+// ---------------------------------------------------------------- input and loop
+const roof = $('roof').getContext('2d'), view = { w:1, h:1, top:0, cw:1, ch:1, x:0, y:0 }; let ptr = null, fitT = 0;
+function roofing() { const c = $('roof'), p = c.height; roof.setTransform(1,0,0,-1,0,p); roof.drawImage(cv,0,0,W,p,0,0,W,p); } // the tissue runs on behind the controls, mirrored, so no cell you need hides there
+function fit(settle = true) { // the pit takes the shape of the window. The meadow is one fixed picture that covers it.
+  const on = document.body.classList.contains('playing'), bar = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--bar')), w = innerWidth, h = innerHeight-bar;
+  if (w < 50 || h < 50) return; const shape = Math.max(1,Math.min(3.4,w/h)), k = Math.sqrt(shape/(16/9)), pw = Math.round(768*k/16)*16, ph = Math.round(432/k/16)*16;
+  if (settle && (pw !== W || ph !== H)) reshape(pw,ph);
+  if (on) { view.w = w; view.h = h; view.top = bar; view.cw = Math.max(w,h); view.ch = Math.max(h,w/3.4); } else { const z = Math.max(w/cv.width,innerHeight/cv.height); view.w = w; view.h = innerHeight; view.top = 0; view.cw = cv.width*z; view.ch = cv.height*z; }
+  view.x = (view.w-view.cw)/2; view.y = (view.h-view.ch)*(on ? .5 : .75);
+  cv.style.imageRendering = view.cw*devicePixelRatio < cv.width ? 'auto' : 'pixelated'; cv.style.width = view.cw+'px'; cv.style.height = view.ch+'px';
+  const c = $('roof'), p = Math.max(1,Math.ceil(bar*H/view.ch)); if (c.width !== W || c.height !== p) { c.width = W; c.height = p; } c.style.width = view.cw+'px'; c.style.height = p*view.ch/H+'px'; c.style.top = bar-p*view.ch/H+'px'; place(1);
+}
+function place(dt) { // very tall or very wide windows see part of the pit, and the view follows the pointer
+  const on = document.body.classList.contains('playing'), px = ptr ? Math.max(0,Math.min(1,ptr.x/view.w)) : .5, py = ptr ? Math.max(0,Math.min(1,(ptr.y-view.top)/view.h)) : .5, q = Math.min(1,dt*5);
+  if (on) { view.x += ((view.w-view.cw)*px-view.x)*q; view.y += ((view.h-view.ch)*py-view.y)*q; if (ptr && (view.cw > view.w+1 || view.ch > view.h+1)) point(); }
+  const t = `translate(${view.x}px,${view.y+view.top}px)`; if (cv.style.transform !== t) { cv.style.transform = t; $('roof').style.transform = `translateX(${view.x}px)`; }
+}
+const point = () => { input.x = Math.max(0,Math.min(W-1,(ptr.x-view.x)/view.cw*W)); input.y = Math.max(0,Math.min(H-1,(ptr.y-view.top-view.y)/view.ch*H)); };
+function fresh(save = null) {
+  who = flock.now; g = Sim.create(save || null,Math.random,flock); era++; asked.clear(); parts = []; rings = []; floats = []; rays = []; zaps = []; eggs = []; forks = []; grains = []; sweeps = []; lift = 0; boardFor = null; snap = null; tab = 'finger'; band = null; toldTo = 0; finish.a = finish.b = finish.c = 0; scene = 'intro'; clock = 0; input.down = false;
+  while (save && toldTo < TALES.length && told(TALES[toldTo])) toldTo++;
+  cv.className = 'menu'; $('intro').hidden = false; $('end').hidden = true; { const has = !!load(); $('nestgo').hidden = !flock.slain; $('nestgo').textContent = flock.bones ? `Wishes (${flock.bones})` : 'Wishes'; $('resume').hidden = !has; $('resume').className = has ? 'big' : 'big alt'; $('start').className = has ? 'big alt' : 'big'; $('start').textContent = has ? 'Start over' : 'Kill the chicken'; } dressBird(); look(); order();
+  say(who.breed === 'golden' ? 'From the last egg rose the Golden Chicken. It was magnificent. It was also unbothered.' : who.seed ? `From the egg rose ${nameOf(who)}, a ${BREEDS[who.breed].name}. It was unbothered. ${Sim.TRAITS[who.breed][1]}` : 'In an age before legends, there stood a chicken.'); $('info').textContent = 'Every fallen cell is worth glory. Spend it here. Finish a whole row for a bonus.'; for (const k in els) { els[k].hidden = true; els[k].known = false; els[k].classList.remove('new'); } refresh();
+}
+const wake = () => { ac ||= new (window.AudioContext||window.webkitAudioContext)(); ac.resume(); };
+function begin(save) {
+  wake(); if (save || g.t > 0) fresh(save); $('intro').hidden = true; clock = 0; scene = 'zoom'; if (g.phase === 'last') { scene = 'play'; cv.className = ''; }
+  say('And one hero dared to say: "not on my watch, chicken."'); sfx(70,500,2.8,.07,'triangle');
+}
+$('start').onclick = () => begin(); $('resume').onclick = () => begin(load());
+const aim = e => { ptr = { x:e.clientX, y:e.clientY }; point(); }, pit = $('wrap');
+pit.onpointerdown = e => { if (scene !== 'play') return; menu(false); aim(e); input.over = true; };
+pit.onpointermove = e => { aim(e); input.over = true; }; pit.oncontextmenu = $('dock').oncontextmenu = e => e.preventDefault();
+document.documentElement.addEventListener('mouseleave',() => { input.over = false; }); // it goes on where you last pointed while you shop, and rests when you leave the window
+pit.onmousedown = e => { if (e.button === 2) { aim({ clientX:e.clientX, clientY:e.clientY }); fire('boom'); } }; // a shortcut for those with a mouse
+$('t-sound').onclick = e => { soundOn = !soundOn; e.target.textContent = 'Sound: '+(soundOn ? 'on' : 'off'); };
+$('t-music').onclick = e => { musicOn = !musicOn; e.target.textContent = 'Music: '+(musicOn ? 'on' : 'off'); };
+$('shopgo').onclick = () => shop($('side').hidden); $('menugo').onclick = () => menu($('menu').hidden);
+$('t-full').onclick = whole; document.addEventListener('fullscreenchange',() => { $('t-full').textContent = 'Full screen: '+(document.fullscreenElement ? 'on' : 'off'); fit(); });
+$('squire').onclick = () => { g.auto = flock.auto = !g.auto; keepFlock(); refresh(); };
+{ const b = $('t-shake'), show = () => { b.textContent = 'Shake: '+(calm ? 'off' : 'gentle'); }; show(); b.onclick = () => { calm = !calm; shake = 0; show(); try { localStorage.setItem('kill-the-chicken-shake',calm ? 'off' : 'on'); } catch {} }; }
+$('t-give').onclick = () => { g.glory += Math.round(Math.min(1e13,Sim.cheapest(g))*4); refresh(); };
+$('t-skip').onclick = () => { if (scene === 'play') Sim.skip(g); };
+$('t-reset').onclick = () => { menu(false); fresh(); };
+$('t-kill').onclick = () => { if (scene !== 'play' || g.phase !== 'play') return; for (let i = 0; i < 9 && g.top < g.rows.length; i++) Sim.skip(g); g.events = []; };
+let wipeT = 0; $('t-wipe').onclick = e => { const b = e.target; if (!wipeT) { b.textContent = 'Sure? Click again'; wipeT = setTimeout(() => { wipeT = 0; b.textContent = 'Forget everything'; },4000); return; } clearTimeout(wipeT); wipeT = 0; b.textContent = 'Forget everything'; try { localStorage.removeItem(KEY); localStorage.removeItem(FLOCK); } catch {} flock = blank(); menu(false); fresh(); };
+addEventListener('keydown',e => { if (e.ctrlKey || e.metaKey || e.altKey) return; const k = e.key.toLowerCase(); if (k === 'f') return whole(); if (scene !== 'play' || !$('nest').hidden) return; if (k === 'u') return shop($('side').hidden); if (k === 'm') return menu($('menu').hidden); { const p = Object.keys(docks).find(q => docks[q].key.toLowerCase() === k); if (p) { if (!e.repeat) fire(p); return; } } if (k === 'escape') { if (!$('menu').hidden) { menu(false); $('menugo').focus(); } else if (!$('side').hidden) { shop(false); $('shopgo').focus(); } return; }
+  const t = Object.keys(TABS).filter(q => !tabEls[q].hidden)[+k-1]; if (t) { tab = t; if ($('side').hidden) shop(true); refresh(); } });
+addEventListener('resize',() => { fit(false); clearTimeout(fitT); fitT = setTimeout(() => fit(),180); }); addEventListener('blur',() => { input.down = input.over = false; }); addEventListener('pagehide',store); setInterval(store,10000);
+let last = performance.now(), ui = 0;
+function frame(now) {
+  const dt = Math.min(.05,Math.max(0,(now-last)/1000)); last = now;
+  if (scene === 'play') { Sim.step(g,dt,input); const ev = g.events; g.events = []; handle(ev); music(); }
+  place(dt); draw(dt); if ((ui -= dt) <= 0) { ui = .12; refresh(); }
+  requestAnimationFrame(frame);
+}
+fresh(); fit(); requestAnimationFrame(frame);
+</script>
+</body>
+</html>

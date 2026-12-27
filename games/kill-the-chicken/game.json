@@ -1,0 +1,8 @@
+{
+  "title": "Kill the Chicken",
+  "line": "One chicken. Two trillion cells. One brave finger.",
+  "genre": "Arcade",
+  "players": { "min": 1, "max": 1 },
+  "color": "#1d4a2b",
+  "added": "2026-12-27"
+}
