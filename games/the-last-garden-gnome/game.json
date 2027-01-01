@@ -1,0 +1,8 @@
+{
+  "title": "The Last Garden Gnome",
+  "line": "One tiny gnome, one enormous garden, and absolutely no joking about it.",
+  "genre": "Adventure",
+  "players": { "min": 1, "max": 1 },
+  "color": "#74201f",
+  "added": "2027-01-01"
+}
