@@ -1,0 +1,8 @@
+{
+  "title": "Ship Home",
+  "line": "Build a factory, fix your ship, and keep its lonely computer company.",
+  "genre": "Strategy",
+  "players": { "min": 1, "max": 1 },
+  "color": "#23382f",
+  "added": "2027-01-02"
+}
